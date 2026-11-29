@@ -245,7 +245,7 @@ var extensionUpgradeCmd = &cobra.Command{
 		var failed int
 		for _, t := range targets {
 			if err := upgradeExtension(cmd, t, !extensionAll); err != nil {
-				_, _ = fmt.Fprintf(os.Stderr, " %s %s: %v\n", ui.Red("failed"), ui.Bold(t.name), err)
+				ui.Failf(os.Stderr, "%s: %v", ui.Bold(t.name), err)
 				failed++
 			}
 		}
@@ -297,7 +297,7 @@ func upgradeExtension(cmd *cobra.Command, t upgradeTarget, explicit bool) error 
 		if explicit {
 			return fmt.Errorf("installed from a local directory; reinstall it with --force")
 		}
-		_, _ = fmt.Fprintf(os.Stderr, " %s %s (local)\n", ui.MossGray("skipped"), t.name)
+		_, _ = fmt.Fprintf(os.Stderr, "%s %s %s\n", ui.Muted("-"), t.name, ui.Muted("skipped (installed from a local directory)"))
 		return nil
 	}
 	ref, err := extension.ParseRef(t.source.Repo)
@@ -314,7 +314,7 @@ func upgradeExtension(cmd *cobra.Command, t upgradeTarget, explicit bool) error 
 		if t.broken != nil {
 			return fmt.Errorf("no newer release to fix it: %w", t.broken)
 		}
-		_, _ = fmt.Fprintf(os.Stderr, " %s %s %s\n", ui.MossGray("up to date"), ui.Bold(t.name), t.version)
+		_, _ = fmt.Fprintf(os.Stderr, "%s %s %s %s\n", ui.Muted("-"), t.name, ui.Muted(t.version), ui.Muted("is up to date"))
 		return nil
 	}
 	if err != nil {
@@ -343,9 +343,9 @@ var extensionListCmd = &cobra.Command{
 			// 見出しだけが出ると壊れているように見えるので、0 件なら案内を出す。
 			if len(exts) == 0 {
 				dir, _ := extension.Dir()
-				_, _ = fmt.Fprintln(os.Stdout, " No extensions installed.")
-				_, _ = fmt.Fprintln(os.Stdout, " Install one with: "+ui.Lime("pvvc extension install <dir>"))
-				_, _ = fmt.Fprintln(os.Stdout, ui.MossGray(" (looked in "+dir+")"))
+				_, _ = fmt.Fprintln(os.Stdout, "No extensions installed.")
+				_, _ = fmt.Fprintln(os.Stdout, "  Install one with: "+ui.Command("pvvc extension install <owner/repo>"))
+				_, _ = fmt.Fprintln(os.Stdout, "  "+ui.Muted("(looked in "+dir+")"))
 				return nil
 			}
 			rows := [][]string{{"NAME", "REPO", "VERSION", "KIND"}}
@@ -374,7 +374,7 @@ var extensionRemoveCmd = &cobra.Command{
 		if err := extension.Remove(args[0]); err != nil {
 			return newUsageError(err)
 		}
-		_, _ = fmt.Fprintf(os.Stderr, "\n %s %s\n\n", ui.Green("Removed"), ui.Bold(args[0]))
+		ui.Donef(os.Stderr, "Removed %s", ui.Bold(args[0]))
 		return nil
 	},
 }
@@ -417,18 +417,13 @@ func printInstalled(w io.Writer, ext extension.Extension, replaced bool) {
 		path = "~" + strings.TrimPrefix(path, home)
 	}
 
-	_, _ = fmt.Fprintln(w)
-	name := ext.Name
-	if v := displayVersion(ext); v != "" {
-		name += " " + v
-	}
-	_, _ = fmt.Fprintf(w, " %s %s  %s\n", ui.Green(verb), ui.Bold(name), ui.Mastered(ext.Kind))
+	version := displayVersion(ext)
+	ui.Donef(w, "%s %s %s  %s", verb, ui.Bold(ext.Name), ui.Muted(version), ui.Accent(ext.Kind))
 	if ext.Description != "" {
-		_, _ = fmt.Fprintf(w, "    %s\n", ext.Description)
+		_, _ = fmt.Fprintf(w, "  %s\n", ext.Description)
 	}
-	_, _ = fmt.Fprintf(w, "    %s\n", ui.MossGray(path))
-	_, _ = fmt.Fprintln(w)
-	_, _ = fmt.Fprintf(w, " Try it: %s\n\n", ui.Lime(tryIt(ext)))
+	_, _ = fmt.Fprintf(w, "  %s\n", ui.Muted(path))
+	_, _ = fmt.Fprintf(w, "  Try it: %s\n", ui.Command(tryIt(ext)))
 }
 
 func init() {

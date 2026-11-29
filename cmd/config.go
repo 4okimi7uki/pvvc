@@ -95,19 +95,20 @@ var configStatusCmd = &cobra.Command{
 			source, value := e.Source, e.Value
 			switch {
 			case !e.Set:
-				source, value = "-", ui.MossGray("not set")
+				source, value = "-", ui.Muted("not set")
 			case e.Secret:
-				value = ui.MossGray("(hidden)")
+				value = ui.Muted("(hidden)")
 			}
 			if e.Error != "" {
-				value += " " + ui.Red(e.Error)
+				value += " " + ui.Danger(e.Error)
 			}
 			rows = append(rows, []string{e.Key, source, value})
 		}
 		ui.WriteList(os.Stdout, rows)
 		if names := r.PlaintextSecrets(); len(names) > 0 {
-			_, _ = fmt.Fprintf(os.Stdout, "\n%s config.toml has secrets in plain text: %s\n  Run %s to move them to the OS keychain.\n",
-				ui.Yellow("!"), strings.Join(names, ", "), ui.Lime("pvvc config migrate"))
+			_, _ = fmt.Fprintln(os.Stdout)
+			ui.Warnf(os.Stdout, "config.toml has secrets in plain text: %s", strings.Join(names, ", "))
+			_, _ = fmt.Fprintf(os.Stdout, "  Run %s to move them to the OS keychain.\n", ui.Command("pvvc config migrate"))
 		}
 		return nil
 	},
@@ -158,7 +159,7 @@ Pipe them on stdin, or omit the value on a terminal to be prompted.`,
 		if err := config.Set(f, k.Name, value); err != nil {
 			return withKeyringHint(err, k)
 		}
-		_, _ = fmt.Fprintf(os.Stderr, "%s Saved %s to %s\n", ui.Green("✔"), k.Name, storageName(k, f))
+		ui.Donef(os.Stderr, "Saved %s to %s", ui.Bold(k.Name), ui.Path(storageName(k, f)))
 		return nil
 	},
 }
@@ -181,7 +182,7 @@ var configUnsetCmd = &cobra.Command{
 		if err := config.Unset(f, k.Name); err != nil {
 			return withKeyringHint(err, k)
 		}
-		_, _ = fmt.Fprintf(os.Stderr, "%s Removed %s\n", ui.Green("✔"), k.Name)
+		ui.Donef(os.Stderr, "Removed %s", ui.Bold(k.Name))
 		if os.Getenv(k.Env) != "" {
 			_, _ = fmt.Fprintf(os.Stderr, "  %s is still set in the environment (or .env) and takes precedence.\n", k.Env)
 		}
@@ -230,24 +231,24 @@ Environment variables and .env are not changed.`,
 
 		w := os.Stdout
 		if len(res.Changes) == 0 {
-			_, _ = fmt.Fprintf(w, "%s Nothing to migrate: %s is up to date.\n", ui.Green("✔"), f.Path)
+			ui.Donef(w, "Nothing to migrate: %s is up to date", ui.Path(f.Path))
 			return nil
 		}
-		title := "Migrated " + f.Path
 		if res.DryRun {
-			title = "Would migrate " + f.Path + " (dry run)"
+			_, _ = fmt.Fprintf(w, "%s Would migrate %s %s\n", ui.Muted("-"), ui.Path(f.Path), ui.Muted("(dry run)"))
+		} else {
+			ui.Donef(w, "Migrated %s", ui.Path(f.Path))
 		}
-		_, _ = fmt.Fprintf(w, "%s %s\n", ui.Green("✔"), title)
 		for _, c := range res.Changes {
 			if c.Key != "" {
-				_, _ = fmt.Fprintf(w, "  %s  %s\n", c.Key, ui.MossGray(c.Description))
+				_, _ = fmt.Fprintf(w, "  %s  %s\n", c.Key, ui.Muted(c.Description))
 			} else {
-				_, _ = fmt.Fprintf(w, "  %s\n", ui.MossGray(c.Description))
+				_, _ = fmt.Fprintf(w, "  %s\n", ui.Muted(c.Description))
 			}
 		}
 		if res.Backup != "" {
-			_, _ = fmt.Fprintf(w, "\n  Backup: %s\n  %s\n", ui.LimeYellow(res.Backup),
-				ui.MossGray("It still has the secrets in plain text. Delete it once `pvvc config status` looks right."))
+			_, _ = fmt.Fprintf(w, "\n  Backup: %s\n  %s%s%s\n", ui.Path(res.Backup),
+				ui.Muted("It still has the secrets in plain text. Delete it once "), ui.Command("pvvc config status"), ui.Muted(" looks right."))
 		}
 		return nil
 	},

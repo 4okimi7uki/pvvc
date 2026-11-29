@@ -3,7 +3,6 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/4okimi7uki/pvvc/internal/ui"
@@ -39,7 +38,7 @@ func exitCode(err error) int {
 // machine のときは {"error":{"code":..,"message":..}} の 1 行 JSON にする。
 func printError(w io.Writer, err error, machine bool) {
 	if !machine {
-		_, _ = fmt.Fprintf(w, "%s %s\n", ui.Red("Error:"), err)
+		ui.Failf(w, "%s", err)
 		return
 	}
 	code := "runtime"

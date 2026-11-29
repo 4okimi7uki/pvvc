@@ -156,10 +156,10 @@ func RunSetup() error {
 			return err
 		}
 
-		fmt.Printf("\n %s Config saved!\n", ui.Green("✔"))
-		fmt.Printf("   %s\n", ui.LimeYellow(path))
-		fmt.Printf("   %s\n\n", ui.MossGray("Secrets are stored in the OS keychain. Check with `pvvc config status`."))
-		fmt.Printf("   %s\n\n", ui.MossGray("Run `pvvc report` to get started."))
+		fmt.Println()
+		ui.Donef(os.Stdout, "Config saved to %s", ui.Path(path))
+		fmt.Printf("  %s%s\n", ui.Muted("Secrets are stored in the OS keychain. Check with "), ui.Command("pvvc config status"))
+		fmt.Printf("  %s%s%s\n\n", ui.Muted("Run "), ui.Command("pvvc report"), ui.Muted(" to get started."))
 	}
 	return nil
 }

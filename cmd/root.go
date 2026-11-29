@@ -50,7 +50,7 @@ var rootCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if showVersion {
 			resolvedVersion := gh.ResolvedVersion()
-			fmt.Printf("%s %s\n", resolvedVersion, ui.Mastered("(PVVC)"))
+			fmt.Printf("%s %s\n", resolvedVersion, ui.Accent("(PVVC)"))
 
 			// check latest version
 			PrintCheckLatestVersion()
@@ -113,7 +113,7 @@ func runWith(fn func(ctx context.Context) error) error {
 	configWarnings := config.Warnings(cfg)
 	if len(configWarnings) > 0 {
 		for _, w := range configWarnings {
-			fmt.Fprintf(os.Stderr, "%s %s\n", ui.Yellow("⚠"), ui.Yellow(w))
+			ui.Warnf(os.Stderr, "%s", w)
 		}
 		fmt.Fprintln(os.Stderr)
 	}
@@ -125,7 +125,7 @@ func runWith(fn func(ctx context.Context) error) error {
 
 	if !machineOutput {
 		elapsed := time.Since(executeTime)
-		_, _ = fmt.Fprintf(chromeOut(), "\n───\nDone in %.1fs 🕊️\n\n", elapsed.Seconds())
+		_, _ = fmt.Fprintf(chromeOut(), "\n%s\n%s %s\n\n", ui.Rule("───"), ui.Muted("Done in"), fmt.Sprintf("%.1fs", elapsed.Seconds()))
 	}
 
 	return nil
@@ -160,7 +160,7 @@ func PrintCheckLatestVersion() {
 	ctx := context.Background()
 	resolvedVersion := gh.ResolvedVersion()
 	if msg, err := gh.CheckLatestVersion(ctx, "4okimi7uki", "pvvc", resolvedVersion); err == nil && msg != "" {
-		_, _ = fmt.Fprintf(os.Stdout, "%s\n", ui.LimeYellow(msg))
-		_, _ = fmt.Fprintf(os.Stdout, "%s\n\n", "https://github.com/4okimi7uki/pvvc/releases")
+		_, _ = fmt.Fprintf(os.Stdout, "%s\n", msg)
+		_, _ = fmt.Fprintf(os.Stdout, "%s\n\n", ui.Path("https://github.com/4okimi7uki/pvvc/releases"))
 	}
 }

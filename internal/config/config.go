@@ -52,7 +52,7 @@ func Require(v *viper.Viper, required ...Requirement) error {
 	}
 
 	if len(missing) > 0 {
-		return fmt.Errorf("missing required config: %s\n%s", strings.Join(missing, ", "), ui.LimeYellow("Hint: run `pvvc init` to set up your credentials"))
+		return fmt.Errorf("missing required config: %s\n%s", strings.Join(missing, ", "), ui.Muted("Hint: run ")+ui.Command("pvvc init")+ui.Muted(" to set up your credentials"))
 	}
 	return nil
 }

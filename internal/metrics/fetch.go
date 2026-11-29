@@ -131,11 +131,11 @@ func (f *Fetcher) Fetch(ctx context.Context, req Request, addDone func(string)) 
 		eg.Go(func() error {
 			report, err := f.GA4.FetchDailyPageViews(ctx, startStr, endStr)
 			if err != nil {
-				addDone(ui.Red("  ✗ ") + "GA4 PV")
+				addDone(ui.Danger("  ✗ ") + "GA4 PV")
 				return err
 			}
 			pvs = report.TotalPageViewByDay()
-			addDone(ui.Green("  ✔ ") + "GA4 PV")
+			addDone(ui.Success("  ✔ ") + "GA4 PV")
 			return nil
 		})
 	}
@@ -145,10 +145,10 @@ func (f *Fetcher) Fetch(ctx context.Context, req Request, addDone func(string)) 
 			var err error
 			dailyTop, err = f.GA4.FetchDailyTopPagePaths(ctx, startStr, endStr, req.TopPagesLimit)
 			if err != nil {
-				addDone(ui.Red("  ✗ ") + "GA4 Top page path")
+				addDone(ui.Danger("  ✗ ") + "GA4 Top page path")
 				return err
 			}
-			addDone(ui.Green("  ✔ ") + "GA4 Top page path")
+			addDone(ui.Success("  ✔ ") + "GA4 Top page path")
 			return nil
 		})
 	}
@@ -157,13 +157,13 @@ func (f *Fetcher) Fetch(ctx context.Context, req Request, addDone func(string)) 
 		eg.Go(func() error {
 			cost, err := f.Vercel.FetchBillingCharges(ctx, req.From, req.To)
 			if err != nil {
-				addDone(ui.Red("  ✗ ") + "Vercel")
+				addDone(ui.Danger("  ✗ ") + "Vercel")
 				return fmt.Errorf("failed to fetch Vercel billing: %w", err)
 			}
 			projectIDs := config.GetProjectIDs(f.v)
 			totalCosts = cost.TotalCostByDay(projectIDs)
 			costByService = cost.DailyCostByService(projectIDs)
-			addDone(ui.Green("  ✔ ") + "Vercel")
+			addDone(ui.Success("  ✔ ") + "Vercel")
 			return nil
 		})
 	}
@@ -173,10 +173,10 @@ func (f *Fetcher) Fetch(ctx context.Context, req Request, addDone func(string)) 
 			var err error
 			rates, err = fx.FetchUSDToJPY(ctx, req.From, req.To)
 			if err != nil {
-				addDone(ui.Red("  ✗ ") + "FX")
+				addDone(ui.Danger("  ✗ ") + "FX")
 				return err
 			}
-			addDone(ui.Green("  ✔ ") + "FX")
+			addDone(ui.Success("  ✔ ") + "FX")
 			return nil
 		})
 	}
