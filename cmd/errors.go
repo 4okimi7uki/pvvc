@@ -46,10 +46,12 @@ func printError(w io.Writer, err error, machine bool) {
 	if exitCode(err) == exitUsage {
 		code = "usage"
 	}
-	b, _ := json.Marshal(map[string]any{
+	// HTML 向けのエスケープ（< を \u003c にするなど）は読みにくいだけなので切る。
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(map[string]any{
 		"error": map[string]string{"code": code, "message": err.Error()},
 	})
-	_, _ = fmt.Fprintln(w, string(b))
 }
 
 // writeJSON は v をインデント付きの JSON で書く。

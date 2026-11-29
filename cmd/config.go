@@ -126,7 +126,7 @@ Pipe them on stdin, or omit the value on a terminal to be prompted.`,
   pvvc config set vercel.token            # prompts without echo
   printf %s "$VERCEL_TOKEN" | pvvc config set vercel.token
   pvvc config set ga4.credential < service-account.json`,
-	Args:              cobra.RangeArgs(1, 2),
+	Args:              configKeyArgs(2),
 	ValidArgsFunction: completeConfigKeys,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		k, ok := config.LookupKey(args[0])
@@ -167,7 +167,7 @@ var configUnsetCmd = &cobra.Command{
 	Use:               "unset <key>",
 	SilenceUsage:      true,
 	Short:             "Remove a setting from the OS keychain and config.toml",
-	Args:              cobra.ExactArgs(1),
+	Args:              configKeyArgs(1),
 	ValidArgsFunction: completeConfigKeys,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		k, ok := config.LookupKey(args[0])
@@ -251,6 +251,29 @@ Environment variables and .env are not changed.`,
 		}
 		return nil
 	},
+}
+
+// configKeyArgs は set / unset の引数を確かめる。キーが無ければ、指定できるキーの一覧を出す。
+func configKeyArgs(maxArgs int) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			var b strings.Builder
+			b.WriteString("missing <key>. Available keys:\n")
+			for _, k := range config.Keys {
+				mark := ""
+				if k.Secret() {
+					mark = " (secret)"
+				}
+				fmt.Fprintf(&b, "  %-20s %s%s\n", k.Name, k.Description, mark)
+			}
+			fmt.Fprintf(&b, "\nUsage: %s", cmd.UseLine())
+			return newUsageError(errors.New(b.String()))
+		}
+		if len(args) > maxArgs {
+			return newUsageError(fmt.Errorf("too many arguments\nUsage: %s", cmd.UseLine()))
+		}
+		return nil
+	}
 }
 
 // readValue は値を標準入力から読む。端末ならエコーせずに入力してもらう。
