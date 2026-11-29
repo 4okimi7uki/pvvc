@@ -56,11 +56,12 @@ Falls back to prompts/analyze.tmpl when not specified.
 
 ---
 
-## Lint
+## Test / Lint
 
-PR 作成前にローカルで確認することを推奨します。
+PR 作成前にローカルで確認することを推奨します。CI では Lint だけが走ります。
 
 ```bash
+go test ./...
 golangci-lint run ./...
 ```
 
