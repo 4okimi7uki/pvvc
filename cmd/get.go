@@ -19,6 +19,7 @@ import (
 type getFlags struct {
 	fields []string
 	format string
+	schema bool
 }
 
 var getOpts getFlags
@@ -37,6 +38,11 @@ var getCmd = &cobra.Command{
 		format, err := output.ParseFormat(getOpts.format, defaultFormat())
 		if err != nil {
 			return newUsageError(err)
+		}
+
+		// --schema はデータを取らず、使える field の定義（型・単位・使う API）だけを返す。
+		if getOpts.schema {
+			return output.WriteFields(os.Stdout, format, metrics.All())
 		}
 
 		fields := metrics.Defaults()
@@ -107,7 +113,7 @@ func getLong() string {
 		}
 		fmt.Fprintf(&b, "  %s %-16s %s\n", mark, f.Name, f.Description)
 	}
-	b.WriteString("\nRun \"pvvc fields --format json\" for types, units, and the APIs each field needs.\n\n")
+	b.WriteString("\nRun \"pvvc get --schema --format json\" for types, units, and the APIs each field needs.\n\n")
 	b.WriteString("The default --format is \"table\" when stdout is a terminal and \"json\" otherwise.\n")
 	b.WriteString("For the full human-readable report, use \"pvvc report\".\n\n")
 	b.WriteString("Outputs (--notify, --svg, --html, or --sink <name>[=arg]); the fields they need are fetched automatically:\n")
@@ -156,7 +162,8 @@ func formatUsage() string {
 
 func init() {
 	rootCmd.AddCommand(getCmd)
-	getCmd.Flags().StringSliceVar(&getOpts.fields, "fields", nil, `comma-separated fields to print (see "pvvc fields")`)
+	getCmd.Flags().StringSliceVar(&getOpts.fields, "fields", nil, `comma-separated fields to print (see --schema)`)
+	getCmd.Flags().BoolVar(&getOpts.schema, "schema", false, "print the available fields (type, unit, APIs it calls, default) instead of data")
 	getCmd.Flags().StringVar(&getOpts.format, "format", "", formatUsage())
 	_ = getCmd.RegisterFlagCompletionFunc("fields", completeFields)
 	_ = getCmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions(formatNames(), cobra.ShellCompDirectiveNoFileComp))

@@ -63,7 +63,7 @@ type Manifest struct {
 	Version string `json:"version,omitempty"`
 	// Description は help に出る 1 行の説明。
 	Description string `json:"description"`
-	// RequiredFields は notify / file が受け取りたい field（`pvvc fields` の名前）。
+	// RequiredFields は notify / file が受け取りたい field（`pvvc get --schema` の名前）。
 	RequiredFields []string `json:"required_fields,omitempty"`
 	// Executable は実行ファイル名。省略時は "pvvc-<name>"（Windows では ".exe" 付き）。
 	Executable string `json:"executable,omitempty"`

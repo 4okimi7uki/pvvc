@@ -162,7 +162,7 @@ func init() {
 		"LLM provider/model to use for AI analysis: gemini, claude",
 	)
 	analyzeCmd.Flags().StringVar(&analyzeOpts.format, "format", "", "output format: report, json (default: report on a terminal, json otherwise)")
-	analyzeCmd.Flags().StringSliceVar(&analyzeOpts.fields, "fields", nil, `fields in "data" for --format json (see "pvvc fields")`)
+	analyzeCmd.Flags().StringSliceVar(&analyzeOpts.fields, "fields", nil, `fields in "data" for --format json (see "pvvc get --schema")`)
 	_ = analyzeCmd.RegisterFlagCompletionFunc("llm", cobra.FixedCompletions([]string{"gemini", "claude"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = analyzeCmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{analyzeFormatReport, analyzeFormatJSON}, cobra.ShellCompDirectiveNoFileComp))
 	_ = analyzeCmd.RegisterFlagCompletionFunc("fields", completeFields)
