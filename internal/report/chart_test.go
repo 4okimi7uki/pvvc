@@ -6,19 +6,21 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 )
 
 // fixedNow は生成時刻の固定値。time.Now() を使うとテストが日替わりで壊れる。
 var fixedNow = time.Date(2026, 7, 27, 10, 0, 0, 0, time.UTC)
 
-func days(n int) []DailyReport {
+func days(n int) []metrics.Day {
 	base := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
-	out := make([]DailyReport, 0, n)
+	out := make([]metrics.Day, 0, n)
 	for i := range n {
-		out = append(out, DailyReport{
-			Date:      base.AddDate(0, 0, i),
-			PV:        decimal.NewFromInt(int64(700_000 + i*1_000)),
-			TotalCost: decimal.NewFromFloat(120 + float64(i)),
+		out = append(out, metrics.Day{
+			Date:    base.AddDate(0, 0, i),
+			PV:      decimal.NewFromInt(int64(700_000 + i*1_000)),
+			CostUSD: decimal.NewFromFloat(120 + float64(i)),
 		})
 	}
 	return out
@@ -110,7 +112,7 @@ func TestXLabelsNoData(t *testing.T) {
 func TestChartCaption(t *testing.T) {
 	tests := []struct {
 		name    string
-		reports []DailyReport
+		reports []metrics.Day
 		want    string
 	}{
 		{
@@ -143,5 +145,22 @@ func TestChartOptionsIncludesCaption(t *testing.T) {
 	}
 	if !strings.Contains(opt.Caption, "generated") {
 		t.Errorf("Caption = %q, 生成時刻が入っていない", opt.Caption)
+	}
+}
+
+// 1 日だけの期間でも、比較対象が無いことで落ちないこと。
+func TestLatestDaySummaryOneDay(t *testing.T) {
+	rows := LatestDaySummary(days(1))
+	if len(rows) != 3 || rows[1].Value != "700,000" {
+		t.Errorf("1 日分のサマリーが期待と違う: %+v", rows)
+	}
+}
+
+// 比較対象の平均が 0 でも 0 除算で落ちないこと。
+func TestLatestDaySummaryZeroAverage(t *testing.T) {
+	ds := days(2)
+	ds[0].PV, ds[0].CostUSD = decimal.Zero, decimal.Zero
+	if rows := LatestDaySummary(ds); len(rows) != 3 {
+		t.Errorf("rows = %+v", rows)
 	}
 }

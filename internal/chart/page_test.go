@@ -74,15 +74,16 @@ func TestRenderPageEscapesJSON(t *testing.T) {
 	}
 }
 
+// <title> は「<サービス名>｜PVVC chart」。サービス名が無ければ既定の名前を使う。
 func TestRenderPageTitle(t *testing.T) {
 	tests := []struct {
 		name  string
 		title string
 		want  string
 	}{
-		{"既定", "", defaultPageTitle},
-		{"指定", "example.com | PVVC chart", "example.com | PVVC chart"},
-		{"エスケープ", "a<b>c", "a&lt;b&gt;c"},
+		{"既定", "", defaultPageTitle + "｜PVVC chart"},
+		{"指定", "My Site", "My Site｜PVVC chart"},
+		{"エスケープ", "a<b>c", "a&lt;b&gt;c｜PVVC chart"},
 	}
 
 	for _, tt := range tests {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/4okimi7uki/pvvc/internal/chart"
 	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 )
 
 // maxXLabels は X 軸に並べる日付ラベルの最大数。
@@ -15,7 +16,7 @@ const maxXLabels = 8
 
 // PageData は日次レポートを HTML(__PVVC_DATA__)に埋める JSON へ変換する。
 // SVG を直接描かず、この JSON を JS 側で描画する。
-func PageData(reports []DailyReport) chart.PageData {
+func PageData(reports []metrics.Day) chart.PageData {
 	days := make([]chart.PageDay, len(reports))
 	for i, r := range reports {
 		tops := make([]chart.PageTopPath, len(r.TopPages))
@@ -24,7 +25,7 @@ func PageData(reports []DailyReport) chart.PageData {
 		}
 		days[i] = chart.PageDay{
 			Date:     r.Date.Format("2006-01-02"),
-			Cost:     r.TotalCost.InexactFloat64(),
+			Cost:     r.CostUSD.InexactFloat64(),
 			PV:       r.PV.InexactFloat64(),
 			TopPages: tops,
 		}
@@ -43,11 +44,11 @@ func PageData(reports []DailyReport) chart.PageData {
 // 棒グラフが日次コスト(USD)、折れ線が PV。
 // generatedAt は図の下に入れる生成時刻。呼び出し側から渡すのは、
 // chart 側で time.Now() を呼ぶと出力が毎回変わってゴールデンテストが成立しないため。
-func ChartOptions(reports []DailyReport, generatedAt time.Time) chart.Options {
+func ChartOptions(reports []metrics.Day, generatedAt time.Time) chart.Options {
 	cost := make([]float64, len(reports))
 	pv := make([]float64, len(reports))
 	for i, r := range reports {
-		cost[i] = r.TotalCost.InexactFloat64()
+		cost[i] = r.CostUSD.InexactFloat64()
 		pv[i] = r.PV.InexactFloat64()
 	}
 
@@ -74,12 +75,12 @@ func ChartOptions(reports []DailyReport, generatedAt time.Time) chart.Options {
 // slotTitles は 1 日ぶんのホバー文言。日付・コスト・PV を 1 行にまとめる。
 // SVG をブラウザで直接開いたときだけ見えるので、表示できない環境の前提で
 // 同じ情報が読めなくなるものは入れない。
-func slotTitles(reports []DailyReport) []string {
+func slotTitles(reports []metrics.Day) []string {
 	out := make([]string, len(reports))
 	for i, r := range reports {
 		out[i] = fmt.Sprintf("%s\n$%s  ·  %s PV",
 			r.Date.Format("2006-01-02 (Mon)"),
-			decimalfmt.DecimalCommaf(r.TotalCost, 2),
+			decimalfmt.DecimalCommaf(r.CostUSD, 2),
 			decimalfmt.DecimalCommaf(r.PV, 0),
 		)
 	}
@@ -88,7 +89,7 @@ func slotTitles(reports []DailyReport) []string {
 
 // chartCaption は図の下に置く補足。対象期間と生成時刻。
 // 日付ラベルは年を省いているので、ここで年まで含めて補う。
-func chartCaption(reports []DailyReport, generatedAt time.Time) string {
+func chartCaption(reports []metrics.Day, generatedAt time.Time) string {
 	if len(reports) == 0 {
 		return ""
 	}
@@ -103,7 +104,7 @@ func chartCaption(reports []DailyReport, generatedAt time.Time) string {
 		from, to, len(reports), generatedAt.Format("2006-01-02 15:04 MST"))
 }
 
-func chartAriaLabel(reports []DailyReport) string {
+func chartAriaLabel(reports []metrics.Day) string {
 	const base = "Vercel daily cost with GA4 pageviews overlaid"
 	if len(reports) == 0 {
 		return base
@@ -116,7 +117,7 @@ func chartAriaLabel(reports []DailyReport) string {
 
 // xLabels は等間隔に最大 limit 個の日付ラベルを返す。
 // 両端は必ず含む。月初だけを拾う方式は月の境界が偏るとラベル間隔がガタつくので採らない。
-func xLabels(reports []DailyReport, limit int) []chart.XLabel {
+func xLabels(reports []metrics.Day, limit int) []chart.XLabel {
 	n := len(reports)
 	if n == 0 {
 		return nil
