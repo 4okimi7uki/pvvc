@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,11 +21,19 @@ type fakeGitHub struct {
 	releases map[string][]release
 	// files はアセットの中身（URL のパス → 中身）。
 	files map[string][]byte
+	// token があれば、アセットの取得に Authorization: Bearer <token> を要求する。
+	token string
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
 	t.Helper()
-	f := &fakeGitHub{releases: map[string][]release{}, files: map[string][]byte{}}
+	return newFakeGitHubWith(t, "")
+}
+
+// newFakeGitHubWith は token があれば、アセットのダウンロードに Bearer を要求する（private リポジトリ相当）。
+func newFakeGitHubWith(t *testing.T, token string) *fakeGitHub {
+	t.Helper()
+	f := &fakeGitHub{releases: map[string][]release{}, files: map[string][]byte{}, token: token}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 
@@ -38,6 +47,14 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if b, ok := f.files[p]; ok {
+		if f.token != "" && r.Header.Get("Authorization") != "Bearer "+f.token {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Accept") != "application/octet-stream" {
+			http.Error(w, "want octet-stream", http.StatusUnsupportedMediaType)
+			return
+		}
 		_, _ = w.Write(b)
 		return
 	}
@@ -120,7 +137,7 @@ func TestInstallGitHubPerRepo(t *testing.T) {
 	f.addRelease("o/pvvc-mail", "v1.1.0", withChecksums(extFiles("mail", "1.1.0"), ""), false)
 	f.addRelease("o/pvvc-mail", "v1.0.0", extFiles("mail", "1.0.0"), false)
 
-	ext, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "pvvc-mail"}, "", nil, false)
+	ext, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "pvvc-mail"}, InstallOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +163,7 @@ func TestInstallGitHubCollection(t *testing.T) {
 	f.addRelease("o/pvvc-extensions", "echo/v0.1.0", extFiles("echo", "0.1.0"), false)
 
 	ref := Ref{Owner: "o", Repo: "pvvc-extensions", Name: "echo"}
-	ext, err := InstallGitHub(context.Background(), ref, "", nil, false)
+	ext, err := InstallGitHub(context.Background(), ref, InstallOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +172,7 @@ func TestInstallGitHubCollection(t *testing.T) {
 	}
 
 	// --pin は "<name>/" を付けたタグを引く
-	ext, err = InstallGitHub(context.Background(), ref, "v0.1.0", nil, true)
+	ext, err = InstallGitHub(context.Background(), ref, InstallOptions{Pin: "v0.1.0", Force: true})
 	if err != nil || ext.Version != "0.1.0" {
 		t.Errorf("pin: %+v, %v", ext, err)
 	}
@@ -165,7 +182,7 @@ func TestInstallGitHubRejects(t *testing.T) {
 	f := newFakeGitHub(t)
 
 	f.addRelease("o/bad-sum", "v1", withChecksums(extFiles("badsum", "1"), assetName("badsum")), false)
-	_, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "bad-sum"}, "", nil, false)
+	_, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "bad-sum"}, InstallOptions{})
 	if err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
 		t.Errorf("チェックサムの不一致がエラーにならない: %v", err)
 	}
@@ -173,19 +190,67 @@ func TestInstallGitHubRejects(t *testing.T) {
 	noBin := extFiles("nobin", "1")
 	delete(noBin, assetName("nobin"))
 	f.addRelease("o/no-bin", "v1", noBin, false)
-	_, err = InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "no-bin"}, "", nil, false)
+	_, err = InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "no-bin"}, InstallOptions{})
 	if err == nil || !strings.Contains(err.Error(), "no build for") {
 		t.Errorf("今の OS 向けのビルドが無いのにエラーにならない: %v", err)
 	}
 
 	f.addRelease("o/coll", "echo/v1", extFiles("other", "1"), false)
-	_, err = InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "coll", Name: "echo"}, "", nil, false)
+	_, err = InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "coll", Name: "echo"}, InstallOptions{})
 	if err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Errorf("マニフェストの名前と指定が違うのにエラーにならない: %v", err)
 	}
 
-	_, err = InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "missing"}, "", nil, false)
+	_, err = InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "missing"}, InstallOptions{})
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("存在しないリポジトリがエラーにならない: %v", err)
+	}
+}
+
+// private リポジトリ: トークン付きで API のアセット URL から取れること。
+func TestInstallGitHubPrivate(t *testing.T) {
+	f := newFakeGitHubWith(t, "secret")
+	f.addRelease("o/private-ext", "v1", extFiles("priv", "1"), false)
+
+	if _, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "private-ext"}, InstallOptions{}); err == nil {
+		t.Fatal("トークン無しで private のアセットが取れてしまう（テストの前提が崩れている）")
+	}
+	t.Setenv("GH_TOKEN", "secret")
+	if _, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "private-ext"}, InstallOptions{}); err != nil {
+		t.Errorf("トークン付きで private のアセットが取れない: %v", err)
+	}
+}
+
+// upgrade: 最新なら ErrUpToDate、名前が変わったリリースでは別の拡張機能を上書きしないこと。
+func TestInstallGitHubUpgradeGuards(t *testing.T) {
+	f := newFakeGitHub(t)
+	f.addRelease("o/pvvc-foo", "v2", extFiles("bar", "2"), false) // 名前が foo → bar に変わった
+	ref := Ref{Owner: "o", Repo: "pvvc-foo"}
+
+	if _, err := InstallGitHub(context.Background(), ref, InstallOptions{CurrentTag: "v2"}); !errors.Is(err, ErrUpToDate) {
+		t.Errorf("最新なのに ErrUpToDate にならない: %v", err)
+	}
+	_, err := InstallGitHub(context.Background(), ref, InstallOptions{Force: true, ExpectName: "foo"})
+	if err == nil || !strings.Contains(err.Error(), "now named") {
+		t.Errorf("名前が変わったリリースで止まらない: %v", err)
+	}
+	if Installed("bar") {
+		t.Error("名前が変わったリリースが bar として入ってしまった")
+	}
+}
+
+// 入れられない場合は、実行ファイルを落とす前に止まること。
+func TestInstallGitHubChecksBeforeDownload(t *testing.T) {
+	f := newFakeGitHub(t)
+	files := extFiles("dup", "1")
+	f.addRelease("o/dup", "v1", files, false)
+	if _, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "dup"}, InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	delete(f.files, fmt.Sprintf("/dl/%s/%s/%s", "o/dup", "v1", assetName("dup"))) // 実行ファイルを落とそうとすると 404
+	_, err := InstallGitHub(context.Background(), Ref{Owner: "o", Repo: "dup"}, InstallOptions{})
+	if err == nil || !strings.Contains(err.Error(), "already installed") {
+		t.Errorf("実行ファイルを落とす前に already installed で止まらない: %v", err)
 	}
 }

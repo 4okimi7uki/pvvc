@@ -7,12 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/4okimi7uki/pvvc/internal/httpclient"
@@ -54,7 +56,7 @@ func (r Ref) String() string {
 // ParseRef は "owner/repo" / "owner/repo/<name>" を読む。
 func ParseRef(s string) (Ref, error) {
 	parts := strings.Split(s, "/")
-	if len(parts) < 2 || len(parts) > 3 || slicesContainsEmpty(parts) {
+	if len(parts) < 2 || len(parts) > 3 || slices.Contains(parts, "") {
 		return Ref{}, fmt.Errorf("extension: %q is not owner/repo or owner/repo/<name>", s)
 	}
 	ref := Ref{Owner: parts[0], Repo: parts[1]}
@@ -62,15 +64,6 @@ func ParseRef(s string) (Ref, error) {
 		ref.Name = parts[2]
 	}
 	return ref, nil
-}
-
-func slicesContainsEmpty(ss []string) bool {
-	for _, s := range ss {
-		if s == "" {
-			return true
-		}
-	}
-	return false
 }
 
 // tagPrefix はまとめたリポジトリでのタグの接頭辞。
@@ -90,7 +83,9 @@ type release struct {
 
 type asset struct {
 	Name string `json:"name"`
-	URL  string `json:"browser_download_url"`
+	// URL は API のアセット URL。Accept: application/octet-stream で中身が返る。
+	// browser_download_url と違ってトークンが効くので、private リポジトリでも取れる。
+	URL string `json:"url"`
 }
 
 func (r release) asset(name string) (asset, bool) {
@@ -111,13 +106,21 @@ func assetName(name string) string {
 	return s
 }
 
-// LatestTag は ref の最新リリースのタグ（upgrade の判定用）。
-func LatestTag(ctx context.Context, ref Ref) (string, error) {
-	rel, err := findRelease(ctx, ref, "")
-	if err != nil {
-		return "", err
-	}
-	return rel.TagName, nil
+// ErrUpToDate は InstallOptions.CurrentTag と最新のリリースが同じこと（upgrade 用）。
+var ErrUpToDate = errors.New("extension: already up to date")
+
+// InstallOptions は InstallGitHub の指定。
+type InstallOptions struct {
+	// Pin が空なら最新のリリース、あればそのバージョン（例: v1.2.0）。
+	Pin string
+	// Reserved は使えない名前（組み込みのコマンドや Sink）。
+	Reserved []string
+	// Force なら同名を上書きする。
+	Force bool
+	// ExpectName があれば、マニフェストの名前がこれと違うときに止める（upgrade で別の拡張機能を上書きしないため）。
+	ExpectName string
+	// CurrentTag と見つかったリリースのタグが同じなら、何もせず ErrUpToDate を返す。
+	CurrentTag string
 }
 
 // findRelease は ref のリリースを探す。pin が空なら最新、あればそのバージョン。
@@ -149,11 +152,13 @@ func findRelease(ctx context.Context, ref Ref, pin string) (release, error) {
 }
 
 // InstallGitHub は GitHub の Releases から拡張機能をインストールする。
-// pin が空なら最新のリリース。reserved / force は InstallLocal と同じ。
-func InstallGitHub(ctx context.Context, ref Ref, pin string, reserved []string, force bool) (Extension, error) {
-	rel, err := findRelease(ctx, ref, pin)
+func InstallGitHub(ctx context.Context, ref Ref, opts InstallOptions) (Extension, error) {
+	rel, err := findRelease(ctx, ref, opts.Pin)
 	if err != nil {
 		return Extension{}, err
+	}
+	if opts.CurrentTag != "" && rel.TagName == opts.CurrentTag {
+		return Extension{}, ErrUpToDate
 	}
 
 	manifestAsset, ok := rel.asset(pvvcsdk.ManifestFile)
@@ -171,8 +176,18 @@ func InstallGitHub(ctx context.Context, ref Ref, pin string, reserved []string, 
 	if ref.Name != "" && m.Name != ref.Name {
 		return Extension{}, fmt.Errorf("extension: manifest name %q does not match %q", m.Name, ref.Name)
 	}
+	if opts.ExpectName != "" && m.Name != opts.ExpectName {
+		return Extension{}, fmt.Errorf("extension: release %s is now named %q, not %q (remove and install it again)", rel.TagName, m.Name, opts.ExpectName)
+	}
 	if err = Validate(m); err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
+	}
+	// 実行ファイルを落とす前に、入れられない場合は止める。
+	if slices.Contains(opts.Reserved, m.Name) {
+		return Extension{}, fmt.Errorf("extension: %q is a built-in name", m.Name)
+	}
+	if !opts.Force && Installed(m.Name) {
+		return Extension{}, fmt.Errorf("extension: %q is already installed (use --force to overwrite)", m.Name)
 	}
 
 	binName := assetName(m.Name)
@@ -215,7 +230,7 @@ func InstallGitHub(ctx context.Context, ref Ref, pin string, reserved []string, 
 		return Extension{}, fmt.Errorf("extension: %w", err)
 	}
 
-	return install(tmp, Source{Repo: ref.String(), Tag: rel.TagName}, reserved, force)
+	return install(tmp, Source{Repo: ref.String(), Tag: rel.TagName}, opts.Reserved, opts.Force)
 }
 
 // verifyChecksums は checksums.txt と files（ファイル名 → 中身）を照合する。
@@ -243,6 +258,8 @@ func verifyChecksums(sums []byte, files map[string][]byte) error {
 }
 
 // authorize は GH_TOKEN / GITHUB_TOKEN があれば付ける（レート制限の緩和と private リポジトリ用）。
+// アセットのダウンロードは別ホストへリダイレクトされるが、Go の HTTP クライアントは
+// ホストが変わるリダイレクトで Authorization を外すので、トークンが GitHub の外へ出ることはない。
 func authorize(req *http.Request) {
 	for _, k := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
 		if t := os.Getenv(k); t != "" {

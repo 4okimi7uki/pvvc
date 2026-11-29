@@ -136,3 +136,68 @@ func TestListReportsProblems(t *testing.T) {
 		t.Errorf("exts = %+v, problems = %+v", exts, problems)
 	}
 }
+
+// executable にディレクトリを含めて、インストール先の外に出られないこと。
+func TestValidateExecutable(t *testing.T) {
+	for _, exe := range []string{"../../bin/x", "a/b", `a\b`, "..", "."} {
+		m := pvvcsdk.Manifest{Protocol: 1, Name: "x", Kind: pvvcsdk.KindCommand, Executable: exe}
+		if err := Validate(m); err == nil || !strings.Contains(err.Error(), "invalid executable") {
+			t.Errorf("executable %q がエラーにならない: %v", exe, err)
+		}
+	}
+	if err := Validate(pvvcsdk.Manifest{Protocol: 1, Name: "x", Kind: pvvcsdk.KindCommand, Executable: "run-x"}); err != nil {
+		t.Errorf("ファイル名だけの executable がエラー: %v", err)
+	}
+}
+
+// 読み込めなくなった拡張機能も remove で消せること。
+func TestRemoveBroken(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(EnvDir, root)
+	dir := filepath.Join(root, "old")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, pvvcsdk.ManifestFile), []byte(`{"protocol":0}`), 0o600)
+
+	if err := Remove("old"); err != nil {
+		t.Fatalf("壊れた拡張機能を消せない: %v", err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("ディレクトリが残っている")
+	}
+	if err := Remove("../etc"); err == nil {
+		t.Error("名前として不正な値で消そうとしてエラーにならない")
+	}
+}
+
+// --force での入れ直しに失敗しても、元の拡張機能が残ること。自分自身からの入れ直しもできること。
+func TestForceReinstallKeepsOldOnFailure(t *testing.T) {
+	t.Setenv(EnvDir, t.TempDir())
+	src := newSource(t, `{"protocol":1,"name":"keep","kind":"command"}`)
+	writeExe(t, filepath.Join(src, "pvvc-keep"), "#!/bin/sh\necho v1\n")
+	ext, err := InstallLocal(src, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// インストール済みのディレクトリ自身から --force で入れ直せること
+	if _, err := InstallLocal(ext.Path, nil, true); err != nil {
+		t.Fatalf("自分自身からの入れ直しに失敗: %v", err)
+	}
+
+	// 実行ファイルが無い入れ直しは失敗し、元の拡張機能は残る
+	if err := os.Remove(filepath.Join(src, "pvvc-keep")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallLocal(src, nil, true); err == nil {
+		t.Fatal("実行ファイルが無いのに入れ直せてしまう")
+	}
+	if b, err := os.ReadFile(ext.Executable()); err != nil || !strings.Contains(string(b), "v1") {
+		t.Errorf("失敗した入れ直しで元の拡張機能が消えた: %v", err)
+	}
+	// 作業用のディレクトリが一覧に出ないこと
+	if exts, problems, _ := List(); len(exts) != 1 || len(problems) != 0 {
+		t.Errorf("List() = %+v, problems = %+v", exts, problems)
+	}
+}

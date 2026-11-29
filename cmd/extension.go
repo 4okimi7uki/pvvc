@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -65,12 +67,14 @@ func loadExtensions() {
 	}
 }
 
-// builtinNames は拡張機能に使わせない名前（組み込みのコマンドと Sink）。
+// builtinNames は拡張機能に使わせない名前（組み込みのコマンドとその別名、Sink）。
+// help / completion は cobra が実行の直前に足すので、ここで明示しておく。
 // 拡張機能を読み込む前に呼ぶこと（後だと拡張機能自身の名前が混ざる）。
 func builtinNames() []string {
 	names := []string{"help", "completion"}
 	for _, c := range rootCmd.Commands() {
 		names = append(names, c.Name())
+		names = append(names, c.Aliases...)
 	}
 	return append(names, sink.Names()...)
 }
@@ -100,9 +104,21 @@ func runExtension(c *exec.Cmd) error {
 	err := c.Run()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return extensionExitError{code: exitErr.ExitCode()}
+		return extensionExitError{code: exitCodeOf(exitErr)}
 	}
 	return err
+}
+
+// exitCodeOf は拡張機能の終了コード。シグナルで止まったとき ExitCode() は -1 なので、
+// シェルと同じ 128 + シグナル番号（Ctrl-C なら 130）にする。
+func exitCodeOf(err *exec.ExitError) int {
+	if code := err.ExitCode(); code >= 0 {
+		return code
+	}
+	if ws, ok := err.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	return exitRuntime
 }
 
 var errNoPathExtension = errors.New("no PATH extension")
@@ -114,6 +130,10 @@ func runPathExtension(args []string) error {
 		return errNoPathExtension
 	}
 	if found, _, err := rootCmd.Find(args); err == nil && found != rootCmd {
+		return errNoPathExtension
+	}
+	// help / completion は rootCmd.Find では見つからないが、組み込みなので PATH には譲らない。
+	if slices.Contains(builtinNames(), args[0]) {
 		return errNoPathExtension
 	}
 	bin, err := exec.LookPath("pvvc-" + args[0])
@@ -185,7 +205,11 @@ var extensionInstallCmd = &cobra.Command{
 		if err != nil {
 			return newUsageError(fmt.Errorf("%s is neither a directory nor owner/repo[/name]", target))
 		}
-		ext, err := extension.InstallGitHub(cmd.Context(), ref, extensionPin, builtins, extensionForce)
+		ext, err := extension.InstallGitHub(cmd.Context(), ref, extension.InstallOptions{
+			Pin:      extensionPin,
+			Reserved: builtins,
+			Force:    extensionForce,
+		})
 		if err != nil {
 			return err
 		}
@@ -203,26 +227,26 @@ var extensionUpgradeCmd = &cobra.Command{
 			return newUsageError(fmt.Errorf("pass extension names or --all"))
 		}
 
-		exts, _, err := extension.List()
+		targets, err := upgradeTargets()
 		if err != nil {
 			return err
 		}
 		if !extensionAll {
-			var picked []extension.Extension
+			var picked []upgradeTarget
 			for _, name := range args {
-				i := slices.IndexFunc(exts, func(e extension.Extension) bool { return e.Name == name })
+				i := slices.IndexFunc(targets, func(t upgradeTarget) bool { return t.name == name })
 				if i < 0 {
 					return newUsageError(fmt.Errorf("%q is not installed", name))
 				}
-				picked = append(picked, exts[i])
+				picked = append(picked, targets[i])
 			}
-			exts = picked
+			targets = picked
 		}
 
 		var failed int
-		for _, ext := range exts {
-			if err := upgradeExtension(cmd, ext, !extensionAll); err != nil {
-				_, _ = fmt.Fprintf(os.Stderr, " %s %s: %v\n", ui.Red("failed"), ui.Bold(ext.Name), err)
+		for _, t := range targets {
+			if err := upgradeExtension(cmd, t, !extensionAll); err != nil {
+				_, _ = fmt.Fprintf(os.Stderr, " %s %s: %v\n", ui.Red("failed"), ui.Bold(t.name), err)
 				failed++
 			}
 		}
@@ -231,6 +255,31 @@ var extensionUpgradeCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+// upgradeTarget は upgrade の対象。今の pvvc で読み込めない拡張機能（broken）も含める。
+// プロトコルの版が上がったときに、新しいリリースへ上げて直せるようにするため。
+type upgradeTarget struct {
+	name    string
+	version string
+	source  extension.Source
+	// broken は読み込めない理由。読み込めるなら nil。
+	broken error
+}
+
+func upgradeTargets() ([]upgradeTarget, error) {
+	exts, problems, err := extension.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []upgradeTarget
+	for _, e := range exts {
+		out = append(out, upgradeTarget{name: e.Name, version: displayVersion(e), source: e.Source})
+	}
+	for _, p := range problems {
+		out = append(out, upgradeTarget{name: p.Name, source: p.Source, broken: p.Err})
+	}
+	return out, nil
 }
 
 // installedNames はインストール済みの拡張機能の名前。
@@ -243,28 +292,32 @@ func installedNames() []string {
 	return names
 }
 
-// upgradeExtension は ext を最新のリリースに上げる。explicit なら、GitHub 以外から入れたものはエラーにする。
-func upgradeExtension(cmd *cobra.Command, ext extension.Extension, explicit bool) error {
-	if ext.Source.Repo == "" || ext.Source.Repo == extension.SourceLocal {
+// upgradeExtension は t を最新のリリースに上げる。explicit なら、GitHub 以外から入れたものはエラーにする。
+func upgradeExtension(cmd *cobra.Command, t upgradeTarget, explicit bool) error {
+	if t.source.Repo == "" || t.source.Repo == extension.SourceLocal {
 		if explicit {
 			return fmt.Errorf("installed from a local directory; reinstall it with --force")
 		}
-		_, _ = fmt.Fprintf(os.Stderr, " %s %s (local)\n", ui.MossGray("skipped"), ext.Name)
+		_, _ = fmt.Fprintf(os.Stderr, " %s %s (local)\n", ui.MossGray("skipped"), t.name)
 		return nil
 	}
-	ref, err := extension.ParseRef(ext.Source.Repo)
+	ref, err := extension.ParseRef(t.source.Repo)
 	if err != nil {
 		return err
 	}
-	latest, err := extension.LatestTag(cmd.Context(), ref)
-	if err != nil {
-		return err
-	}
-	if latest == ext.Source.Tag {
-		_, _ = fmt.Fprintf(os.Stderr, " %s %s %s\n", ui.MossGray("up to date"), ui.Bold(ext.Name), displayVersion(ext))
+	upgraded, err := extension.InstallGitHub(cmd.Context(), ref, extension.InstallOptions{
+		Reserved:   builtins,
+		Force:      true,
+		ExpectName: t.name,
+		CurrentTag: t.source.Tag,
+	})
+	if errors.Is(err, extension.ErrUpToDate) {
+		if t.broken != nil {
+			return fmt.Errorf("no newer release to fix it: %w", t.broken)
+		}
+		_, _ = fmt.Fprintf(os.Stderr, " %s %s %s\n", ui.MossGray("up to date"), ui.Bold(t.name), t.version)
 		return nil
 	}
-	upgraded, err := extension.InstallGitHub(cmd.Context(), ref, "", builtins, true)
 	if err != nil {
 		return err
 	}
@@ -394,7 +447,7 @@ func printInstalled(w io.Writer, ext extension.Extension, replaced bool) {
 		verb = "Updated"
 	}
 	path := ext.Path
-	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(path, home) {
+	if home, err := os.UserHomeDir(); err == nil && (path == home || strings.HasPrefix(path, home+string(filepath.Separator))) {
 		path = "~" + strings.TrimPrefix(path, home)
 	}
 
