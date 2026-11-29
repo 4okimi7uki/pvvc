@@ -15,6 +15,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/internal/httpclient"
 	"github.com/4okimi7uki/pvvc/internal/metrics"
 )
 
@@ -52,7 +53,8 @@ const serviceRowFmt = "%-40s %s"
 
 var weekdaysJa = [...]string{"日", "月", "火", "水", "木", "金", "土"}
 
-func BuildPromptData(reports []metrics.Day, serviceName string) PromptData {
+func BuildPromptData(ds *metrics.Dataset, serviceName string) PromptData {
+	reports := ds.Days
 	rows := make([]ReportRow, len(reports))
 	var serviceTableRows []ReportRow
 	serviceTableHeader := fmt.Sprintf(serviceRowFmt, "SERVICE NAME", "BILLED COST")
@@ -106,13 +108,17 @@ func BuildPrompt(ctx context.Context, tmplPath string, data PromptData) (string,
 		if fetchErr != nil {
 			return "", fmt.Errorf("failed to fetch template: %w", fetchErr)
 		}
-		resp, err = http.DefaultClient.Do(req)
+		resp, err = httpclient.New().Do(req)
 		if err != nil {
 			return "", fmt.Errorf("fetch template: %w", err)
 		}
 		defer func() {
 			_ = resp.Body.Close()
 		}()
+		// 404 などのエラーページをテンプレートとして読み込まないようにする。
+		if resp.StatusCode != http.StatusOK {
+			return "", fmt.Errorf("fetch template: unexpected status %d from %s", resp.StatusCode, tmplPath)
+		}
 
 		tmplBytes, err = io.ReadAll(resp.Body)
 	case tmplPath != "":

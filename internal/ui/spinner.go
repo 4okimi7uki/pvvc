@@ -16,7 +16,13 @@ func padSuffix(s string, width int) string {
 	return s + strings.Repeat(" ", width-len(s))
 }
 
+// WithSpinner は fn の実行中に stderr へスピナーを出す。
+// stderr が端末でなければ（CI やエージェントからの実行）制御文字でログを汚さないよう何も出さない。
 func WithSpinner(initialMsg string, fn func(update func(string), addDone func(string)) error) error {
+	if !IsTerminal(os.Stderr) {
+		return fn(func(string) {}, func(string) {})
+	}
+
 	const spinnerSuffixWidth = 30
 	const interval = 140 * time.Millisecond
 	mySpinner := []string{Lime("˙"), "•", Lime("●"), Lime("•"), "˙"}

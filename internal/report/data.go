@@ -73,6 +73,16 @@ func LatestDaySummary(reports []metrics.Day) []Row {
 	otherReports := reports[:len(reports)-1]
 	latest := reports[len(reports)-1]
 
+	date := Row{"Date", latest.Date.Format("2006/01/02") + fmt.Sprintf(" (%s)", weekdaysJa[latest.Date.Weekday()])}
+	// 比較対象の日が無い（1 日だけの期間）ときは平均との比較を出さない。
+	if len(otherReports) == 0 {
+		return []Row{
+			date,
+			{"PV", decimalfmt.DecimalCommaf(latest.PV, 0)},
+			{"Cost", "$" + decimalfmt.DecimalCommaf(latest.CostUSD, 2)},
+		}
+	}
+
 	var sumPV decimal.Decimal
 	var sumCost decimal.Decimal
 	for _, r := range otherReports {
@@ -83,8 +93,14 @@ func LatestDaySummary(reports []metrics.Day) []Row {
 	avgPV := sumPV.Div(otherReportsLen)
 	avgCost := sumCost.Div(otherReportsLen)
 
-	pvChangePct := (latest.PV.Sub(avgPV)).Div(avgPV).Mul(decimal.NewFromInt(100))
-	costChangePct := (latest.CostUSD.Sub(avgCost)).Div(avgCost).Mul(decimal.NewFromInt(100))
+	changePct := func(v, avg decimal.Decimal) decimal.Decimal {
+		if avg.IsZero() {
+			return decimal.Zero
+		}
+		return v.Sub(avg).Div(avg).Mul(decimal.NewFromInt(100))
+	}
+	pvChangePct := changePct(latest.PV, avgPV)
+	costChangePct := changePct(latest.CostUSD, avgCost)
 
 	formatPct := func(pct decimal.Decimal) string {
 		if pct.Sign() >= 0 {
@@ -94,7 +110,7 @@ func LatestDaySummary(reports []metrics.Day) []Row {
 	}
 
 	return []Row{
-		{"Date", latest.Date.Format("2006/01/02") + fmt.Sprintf(" (%s)", weekdaysJa[latest.Date.Weekday()])},
+		date,
 		{"PV", fmt.Sprintf("%s   ----------   %s 　vs 7d avg", decimalfmt.DecimalCommaf(latest.PV, 0), formatPct(pvChangePct))},
 		{"Cost", fmt.Sprintf("$%s   ----------   %s 　vs 7d avg", decimalfmt.DecimalCommaf(latest.CostUSD, 2), formatPct(costChangePct))},
 	}

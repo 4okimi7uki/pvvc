@@ -17,3 +17,6 @@ var (
 var (
 	Bold = color.New(color.Bold).SprintFunc()
 )
+
+// Header は一覧の見出し（グレー + 下線）。
+var Header = color.New(color.FgHiBlack, color.Underline).SprintFunc()

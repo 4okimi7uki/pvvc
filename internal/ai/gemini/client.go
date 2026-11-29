@@ -25,19 +25,19 @@ func New(apiKey, serviceName string, promptPath string) *Client {
 	return &Client{apiKey: apiKey, serviceName: serviceName, promptPath: promptPath}
 }
 
-func (c *Client) Analyze(ctx context.Context, reports []metrics.Day, update func(string)) (string, error) {
+func (c *Client) Analyze(ctx context.Context, ds *metrics.Dataset, update func(string)) (ai.Result, error) {
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:     c.apiKey,
 		HTTPClient: httpclient.New(),
 	})
 	if err != nil {
-		return "", fmt.Errorf("create gemini client: %w", err)
+		return ai.Result{}, fmt.Errorf("create gemini client: %w", err)
 	}
 
-	data := ai.BuildPromptData(reports, c.serviceName)
+	data := ai.BuildPromptData(ds, c.serviceName)
 	prompt, err := ai.BuildPrompt(ctx, c.promptPath, data)
 	if err != nil {
-		return "", fmt.Errorf("build prompt: %w", err)
+		return ai.Result{}, fmt.Errorf("build prompt: %w", err)
 	}
 
 	// Note: 新しいモデルが出た際はここを更新
@@ -66,18 +66,21 @@ func (c *Client) Analyze(ctx context.Context, reports []metrics.Day, update func
 			return e
 		})
 		if retryErr == nil {
-			return result.Text(), nil
+			return ai.Result{Body: result.Text(), Model: model}, nil
 		}
 		if !isRateLimitError(retryErr) || i == len(geminiModels)-1 {
-			return "", fmt.Errorf("gemini: generate content: %w", retryErr)
+			return ai.Result{}, fmt.Errorf("gemini: generate content: %w", retryErr)
 		}
 		lastErr = retryErr
 	}
 
-	return "", fmt.Errorf("gemini: all models exhausted: %w", lastErr)
+	return ai.Result{}, fmt.Errorf("gemini: all models exhausted: %w", lastErr)
 }
 
 func isRateLimitError(err error) bool {
+	if err == nil {
+		return false
+	}
 	var apiErr *googleapi.Error
 	if errors.As(err, &apiErr) {
 		return apiErr.Code == 429 || apiErr.Code == 503
