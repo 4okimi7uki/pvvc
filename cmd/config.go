@@ -107,7 +107,7 @@ var configStatusCmd = &cobra.Command{
 		ui.WriteList(os.Stdout, rows)
 		if names := r.PlaintextSecrets(); len(names) > 0 {
 			_, _ = fmt.Fprintf(os.Stdout, "\n%s config.toml has secrets in plain text: %s\n  Run %s to move them to the OS keychain.\n",
-				ui.Yellow("!"), strings.Join(names, ", "), ui.Bold("pvvc config migrate"))
+				ui.Yellow("!"), strings.Join(names, ", "), ui.Lime("pvvc config migrate"))
 		}
 		return nil
 	},
