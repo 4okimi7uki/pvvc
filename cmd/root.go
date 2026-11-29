@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -23,10 +24,8 @@ var (
 type rootFlags struct {
 	from          time.Time
 	to            time.Time
-	notify        bool
 	topPagesLimit int64
-	svgPath       string
-	htmlPath      string
+	sinks         []string
 }
 
 var rootOpts rootFlags
@@ -37,12 +36,9 @@ var rootCmd = &cobra.Command{
 	Short:        "Analyze Vercel cost against GA4 pageviews",
 	Long:         "pvvc fetches GA4 pageviews, Vercel costs, and FX rates to help you report on and analyze the relationship between traffic and hosting cost.",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if rootOpts.from.After(rootOpts.to) || rootOpts.from.Equal(rootOpts.to) {
-			return newUsageError(fmt.Errorf("--from must be before --to"))
-		}
-		// 両方を標準出力に流すと混ざって両方壊れる。
-		if svgToStdout() && htmlToStdout() {
-			return newUsageError(fmt.Errorf("--svg=- and --html=- cannot be used together"))
+		// 同じ日は 1 日だけの期間として受け付ける。
+		if rootOpts.from.After(rootOpts.to) {
+			return newUsageError(fmt.Errorf("--from must not be after --to"))
 		}
 
 		return nil
@@ -61,11 +57,28 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		// stderr が端末でなければ呼び出し元はプログラムとみなし、JSON で返す。
-		printError(os.Stderr, err, !ui.IsTerminal(os.Stderr))
-		os.Exit(exitCode(err))
+	// 拡張機能を読み込んでから、出力先のフラグや help を組み立てる。
+	// 拡張機能の Sink にもフラグ（--notify の候補 / --<name>）を生やすため、この順番は崩せない。
+	loadExtensions()
+	setupSinkFlags()
+	getCmd.Long = getLong()
+
+	err := runPathExtension(os.Args[1:])
+	if errors.Is(err, errNoPathExtension) {
+		err = rootCmd.Execute()
 	}
+	if err == nil {
+		return
+	}
+
+	// 拡張機能が自分で失敗を表示しているので、終了コードだけ引き継ぐ。
+	var extErr extensionExitError
+	if errors.As(err, &extErr) {
+		os.Exit(extErr.code)
+	}
+	// stderr が端末でなければ呼び出し元はプログラムとみなし、JSON で返す。
+	printError(os.Stderr, err, !ui.IsTerminal(os.Stderr))
+	os.Exit(exitCode(err))
 }
 
 func init() {
@@ -82,7 +95,9 @@ func runWith(fn func(ctx context.Context) error) error {
 
 	resolvedVersion := gh.ResolvedVersion()
 	ctx := context.Background()
-	ui.FprintLogo(chromeOut(), resolvedVersion)
+	if !machineOutput {
+		ui.FprintLogo(chromeOut(), resolvedVersion)
+	}
 
 	configWarnings := config.Warnings(cfg)
 	if len(configWarnings) > 0 {
@@ -97,8 +112,10 @@ func runWith(fn func(ctx context.Context) error) error {
 		return err
 	}
 
-	elapsed := time.Since(executeTime)
-	_, _ = fmt.Fprintf(chromeOut(), "\n───\nDone in %.1fs 🕊️\n\n", elapsed.Seconds())
+	if !machineOutput {
+		elapsed := time.Since(executeTime)
+		_, _ = fmt.Fprintf(chromeOut(), "\n───\nDone in %.1fs 🕊️\n\n", elapsed.Seconds())
+	}
 
 	return nil
 }
@@ -107,12 +124,8 @@ func addCommonFlags(cmd *cobra.Command) {
 	cmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", false, "no print result")
 	cmd.PersistentFlags().BoolVar(&raw, "raw", false, "print raw API responses from GA4 and Vercel")
 	_ = cmd.PersistentFlags().MarkHidden("raw")
-	cmd.PersistentFlags().BoolVar(&rootOpts.notify, "notify", false, "notify Slack with report")
 	cmd.PersistentFlags().Int64Var(&rootOpts.topPagesLimit, "top-pages", 20, "access top pages limit")
-	cmd.PersistentFlags().StringVar(&rootOpts.svgPath, "svg", "", "write the chart as SVG to this path (default: pvvc-<from>_<to>.svg)")
-	cmd.PersistentFlags().Lookup("svg").NoOptDefVal = "auto"
-	cmd.PersistentFlags().StringVar(&rootOpts.htmlPath, "html", "", "write the chart as a standalone HTML page to this path (default: web/index.html)")
-	cmd.PersistentFlags().Lookup("html").NoOptDefVal = "auto"
+	sinkCommands = append(sinkCommands, cmd)
 	addPeriodFlags(cmd)
 }
 

@@ -64,17 +64,15 @@ func printRawResponses(ga4Client *ga4.Client, vercelClient *vercel.Client) {
 	}
 }
 
-func RunAnalysis(analyzer ai.Analyzer, ctx context.Context, reports []metrics.Day) (string, error) {
-	var analysisResult string
+func RunAnalysis(analyzer ai.Analyzer, ctx context.Context, ds *metrics.Dataset) (ai.Result, error) {
+	var result ai.Result
 	err := ui.WithSpinner("Analyzing...", func(update func(string), addDone func(string)) error {
 		var err error
-		if analysisResult, err = analyzer.Analyze(ctx, reports, update); err != nil {
-			return err
-		}
-		return nil
+		result, err = analyzer.Analyze(ctx, ds, update)
+		return err
 	})
 	if err != nil {
-		return "", fmt.Errorf("ai analysis: %w", err)
+		return ai.Result{}, fmt.Errorf("ai analysis: %w", err)
 	}
-	return analysisResult, nil
+	return result, nil
 }

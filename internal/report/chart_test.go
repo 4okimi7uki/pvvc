@@ -147,3 +147,20 @@ func TestChartOptionsIncludesCaption(t *testing.T) {
 		t.Errorf("Caption = %q, 生成時刻が入っていない", opt.Caption)
 	}
 }
+
+// 1 日だけの期間でも、比較対象が無いことで落ちないこと。
+func TestLatestDaySummaryOneDay(t *testing.T) {
+	rows := LatestDaySummary(days(1))
+	if len(rows) != 3 || rows[1].Value != "700,000" {
+		t.Errorf("1 日分のサマリーが期待と違う: %+v", rows)
+	}
+}
+
+// 比較対象の平均が 0 でも 0 除算で落ちないこと。
+func TestLatestDaySummaryZeroAverage(t *testing.T) {
+	ds := days(2)
+	ds[0].PV, ds[0].CostUSD = decimal.Zero, decimal.Zero
+	if rows := LatestDaySummary(ds); len(rows) != 3 {
+		t.Errorf("rows = %+v", rows)
+	}
+}

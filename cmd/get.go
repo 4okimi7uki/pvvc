@@ -12,6 +12,7 @@ import (
 	"github.com/4okimi7uki/pvvc/internal/config"
 	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/output"
+	"github.com/4okimi7uki/pvvc/internal/sink"
 	"github.com/4okimi7uki/pvvc/internal/ui"
 )
 
@@ -26,10 +27,12 @@ var getCmd = &cobra.Command{
 	Use:          "get",
 	SilenceUsage: true,
 	Short:        "Print daily metrics as structured data",
-	// Long は init で field 定義から組み立てる（一覧を手書きすると定義とずれるため）。
+	// Long は Execute で field / Sink の定義から組み立てる（一覧を手書きすると定義とずれるため）。
 	Example: `  pvvc get --fields date,pv,cost_per_pv_jpy
   pvvc get --fields date,top_pages --top-pages 5 --format ndjson
-  pvvc get --from 2026-11-01 --to 2026-11-30 --format csv > november.csv`,
+  pvvc get --from 2026-11-28 --to 2026-11-28 --fields date,cost_by_service
+  pvvc get --from 2026-11-01 --to 2026-11-30 --format csv > november.csv
+  pvvc get --fields date,pv --html=web/index.html`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		format, err := output.ParseFormat(getOpts.format, defaultFormat())
 		if err != nil {
@@ -43,19 +46,43 @@ var getCmd = &cobra.Command{
 			}
 		}
 
+		sinks, err := parseSinks(cmd)
+		if err != nil {
+			return err
+		}
+		if stdoutTaken && getOpts.format != "" && !quiet {
+			return newUsageError(fmt.Errorf("--format cannot be used while a sink writes to stdout"))
+		}
+
+		// 取得するのは表示する field と Sink が必要とする field の和集合。
+		fetchFields, err := withSinkFields(fields, sinks)
+		if err != nil {
+			return err
+		}
+
 		// Vercel を使わないなら PROJECT_IDS 等の警告は関係ないので出さない。
-		if metrics.SourcesOf(fields)[metrics.SourceVercel] {
+		if metrics.SourcesOf(fetchFields)[metrics.SourceVercel] {
 			for _, w := range config.Warnings(cfg) {
 				_, _ = fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 			}
 		}
 
 		ctx := context.Background()
-		ds, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit, fields)
+		ds, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit, fetchFields)
 		if err != nil {
 			return err
 		}
-		return output.WriteDataset(os.Stdout, format, ds)
+
+		if printResult() {
+			view := *ds
+			view.Fields = fields
+			if err := output.WriteDataset(os.Stdout, format, &view); err != nil {
+				return err
+			}
+		}
+
+		// get の完了表示は stdout のデータを汚さないよう stderr に出す。
+		return sink.RunAll(ctx, sinks, sink.Input{Dataset: ds, Stdout: os.Stdout, Status: os.Stderr})
 	},
 }
 
@@ -81,8 +108,17 @@ func getLong() string {
 		fmt.Fprintf(&b, "  %s %-16s %s\n", mark, f.Name, f.Description)
 	}
 	b.WriteString("\nRun \"pvvc fields --format json\" for types, units, and the APIs each field needs.\n\n")
-	b.WriteString("The default --format is \"table\" when stdout is a terminal and \"json\" otherwise.")
-	return b.String()
+	b.WriteString("The default --format is \"table\" when stdout is a terminal and \"json\" otherwise.\n")
+	b.WriteString("For the full human-readable report, use \"pvvc report\".\n\n")
+	b.WriteString("Outputs (--notify, --svg, --html, or --sink <name>[=arg]); the fields they need are fetched automatically:\n")
+	for _, spec := range sink.Specs() {
+		flag := "--notify=" + spec.Name
+		if spec.Kind == sink.KindFile {
+			flag = "--" + spec.Name + "[=path]"
+		}
+		fmt.Fprintf(&b, "  %-16s %s\n", flag, spec.Usage)
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // completeFields は --fields の補完候補。カンマ区切りの途中でも残りの field を出す。
@@ -106,22 +142,28 @@ func completeFields(_ *cobra.Command, _ []string, toComplete string) ([]string, 
 	return out, cobra.ShellCompDirectiveNoSpace
 }
 
+func formatNames() []string {
+	var out []string
+	for _, f := range output.Formats() {
+		out = append(out, string(f))
+	}
+	return out
+}
+
 func formatUsage() string {
-	return "output format: " + strings.Join([]string{
-		string(output.FormatTable), string(output.FormatJSON), string(output.FormatNDJSON), string(output.FormatCSV),
-	}, ", ") + " (default: table on a terminal, json otherwise)"
+	return "output format: " + strings.Join(formatNames(), ", ") + " (default: table on a terminal, json otherwise)"
 }
 
 func init() {
-	getCmd.Long = getLong()
 	rootCmd.AddCommand(getCmd)
 	getCmd.Flags().StringSliceVar(&getOpts.fields, "fields", nil, `comma-separated fields to print (see "pvvc fields")`)
 	getCmd.Flags().StringVar(&getOpts.format, "format", "", formatUsage())
 	_ = getCmd.RegisterFlagCompletionFunc("fields", completeFields)
-	_ = getCmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions(
-		[]string{"table", "json", "ndjson", "csv"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = getCmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions(formatNames(), cobra.ShellCompDirectiveNoFileComp))
 	getCmd.Flags().Int64Var(&rootOpts.topPagesLimit, "top-pages", 20, "number of pages in top_pages")
 	getCmd.Flags().BoolVar(&raw, "raw", false, "print raw API responses from GA4 and Vercel to stderr")
 	_ = getCmd.Flags().MarkHidden("raw")
+	getCmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "do not print the data to stdout (sinks still run)")
+	sinkCommands = append(sinkCommands, getCmd)
 	addPeriodFlags(getCmd)
 }

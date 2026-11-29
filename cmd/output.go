@@ -1,222 +1,180 @@
 package cmd
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"time"
+	"strings"
 
-	"github.com/4okimi7uki/pvvc/internal/chart"
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
+	"github.com/spf13/cobra"
+
 	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/report"
-	"github.com/4okimi7uki/pvvc/internal/slack"
+	"github.com/4okimi7uki/pvvc/internal/sink"
 )
 
-// 取得したレポートの出力先。report / analyze の両コマンドが共通で使う。
-// ターミナル・ファイル(SVG)・Slack の3系統を扱う。
+// 取得したデータの出力先の振り分け。get / analyze の両コマンドが共通で使う。
 //
-// コマンド定義ではないので、このファイルに対応するサブコマンドは無い。
-// 表示する文言そのものは internal/report/print.go にある。
+// --sink svg=- / html=- のときは標準出力に成果物そのものが流れるので、
+// 装飾的な出力はすべて stderr に逃がす必要がある。その判定をここに集約している。
 
-// --- 出力先の振り分け ---
-//
-// --svg=- のときは標準出力に SVG 本体が流れるので、装飾的な出力は
-// すべて stderr に逃がす必要がある。その判定をここに集約している。
+// stdoutTaken は標準出力が Sink の成果物（SVG / HTML）で占有されているか。
+// parseSinks で決まる。
+var stdoutTaken bool
 
-const (
-	// svgPathAuto は --svg に値を渡さなかったときに入る歩哨値。
-	// pflag の NoOptDefVal に設定しているので、パスとしては扱わない。
-	svgPathAuto = "auto"
-	// svgPathStdout は標準出力に書き出す指定。
-	svgPathStdout = "-"
-	// svgAutoDir は --svg に値を渡さなかったときの出力ディレクトリ。
-	// カレントに直接ばら撒くと散らかるのでここにまとめる。
-	svgAutoDir = "pvvc_svg"
-	// htmlAutoDir は --html に値を渡さなかったときの出力ディレクトリ。
-	htmlAutoDir = "pvvc_html"
-)
-
-// svgRequested は --svg が指定されたか。
-func svgRequested() bool { return rootOpts.svgPath != "" }
-
-// svgToStdout は SVG の出力先が標準出力か。
-func svgToStdout() bool { return rootOpts.svgPath == svgPathStdout }
-
-// htmlRequested は --html が指定されたか。
-func htmlRequested() bool { return rootOpts.htmlPath != "" }
-
-// htmlToStdout は HTML の出力先が標準出力か。
-func htmlToStdout() bool { return rootOpts.htmlPath == svgPathStdout }
-
-// dataToStdout は標準出力が成果物（SVG / HTML）で占有されているか。
-func dataToStdout() bool { return svgToStdout() || htmlToStdout() }
+// machineOutput は標準出力にプログラム向けのデータ（JSON）を出すか。
+// このときはロゴや実行時間を出さず、完了表示は stderr に出す。
+var machineOutput bool
 
 // chromeOut はロゴや実行時間などの装飾的な出力先。
-// 成果物を標準出力に流すときだけ stderr になる。
+// 成果物やデータを標準出力に流すときは stderr になる。
 func chromeOut() io.Writer {
-	if dataToStdout() {
+	if stdoutTaken || machineOutput {
 		return os.Stderr
 	}
 	return os.Stdout
 }
 
-// printResult はレポート本文をターミナルに出すべきか。
-// --svg=- / --html=- のときは成果物と混ざるので出さない。
-func printResult() bool { return !quiet && !dataToStdout() }
+// printResult はレポート本文を標準出力に出すべきか。
+// --sink svg=- / html=- のときは成果物と混ざるので出さない。
+func printResult() bool { return !quiet && !stdoutTaken }
 
-// --- SVG / HTML ---
+// sinkFlagAnnotation はファイルの Sink のために作ったフラグに付ける目印。
+// --from など、名前が同じでも別物のフラグを Sink と取り違えないために使う。
+const sinkFlagAnnotation = "pvvc_sink"
 
-// resolveOutPath は --svg / --html の値を実際の出力先に解決する。
-// "auto"（値を省略してフラグだけ渡された場合）は dir 配下に期間入りの名前で作る。
-// 明示的にパスを渡された場合は dir を無視してそのまま使う。
-func resolveOutPath(p string, from, to time.Time, dir, ext string) string {
-	if p != svgPathAuto {
-		return p
+// fileFlagNoValue は --svg のように値なしで渡されたときに入る歩哨値。
+// pflag の NoOptDefVal に設定しているので、パスとしては扱わない。
+const fileFlagNoValue = "auto"
+
+// defaultNotify は値なしの --notify の通知先（v1 の --notify と同じ意味）。
+const defaultNotify = "slack"
+
+// sinkCommands は出力先のフラグを持つコマンド。フラグは Execute で拡張機能を読み込んでから付ける。
+var sinkCommands []*cobra.Command
+
+func setupSinkFlags() {
+	for _, cmd := range sinkCommands {
+		addSinkFlags(cmd)
 	}
-	name := fmt.Sprintf("pvvc-%s_%s%s", from.Format("20060102"), to.Format("20060102"), ext)
-	return filepath.Join(dir, name)
 }
 
-// resolveSVGPath は --svg の出力先。
-func resolveSVGPath(p string, from, to time.Time) string {
-	return resolveOutPath(p, from, to, svgAutoDir, ".svg")
-}
+// addSinkFlags は出力先のフラグ。
+//
+//   - --notify[=slack,mail]: 通知の Sink（値なしなら slack）
+//   - --svg[=path] / --html[=path]: ファイルの Sink。登録内容から自動で生える
+//   - --sink name[=arg]: すべての Sink を指定できる汎用の書き方（スクリプト・エージェント向け）
+func addSinkFlags(cmd *cobra.Command) {
+	notify := sink.NamesOf(sink.KindNotify)
+	cmd.Flags().StringSlice("notify", nil,
+		"send a notification: "+strings.Join(notify, ", ")+" (comma-separated; --notify alone means "+defaultNotify+"; use = for a value, e.g. --notify="+strings.Join(notify, ",")+")")
+	cmd.Flags().Lookup("notify").NoOptDefVal = defaultNotify
+	_ = cmd.RegisterFlagCompletionFunc("notify", cobra.FixedCompletions(notify, cobra.ShellCompDirectiveNoSpace))
 
-// resolveHTMLPath は --html の出力先。
-func resolveHTMLPath(p string, from, to time.Time, isIndex bool) string {
-	if isIndex {
-		if p != svgPathAuto {
-			return p
+	for _, spec := range sink.Specs() {
+		if spec.Kind != sink.KindFile {
+			continue
 		}
-		return filepath.Join("web", "index.html")
+		// 拡張機能の名前が既存のフラグ（--from など）とぶつかったら、--sink でだけ使えるようにする。
+		// --from / --quiet などは PersistentFlags にあり、cmd.Flags() からは実行するまで見えない。
+		if flagTaken(cmd, spec.Name) {
+			warnFlagConflict(spec.Name)
+			continue
+		}
+		cmd.Flags().String(spec.Name, "", spec.Usage)
+		f := cmd.Flags().Lookup(spec.Name)
+		f.NoOptDefVal = fileFlagNoValue
+		f.Annotations = map[string][]string{sinkFlagAnnotation: {spec.Name}}
 	}
-	return resolveOutPath(p, from, to, htmlAutoDir, ".html")
+
+	cmd.Flags().StringArrayVar(&rootOpts.sinks, "sink", nil,
+		`send the result to any output: `+strings.Join(sink.Names(), ", ")+` (repeatable, e.g. --sink svg=out.svg)`)
+	_ = cmd.RegisterFlagCompletionFunc("sink", cobra.FixedCompletions(sink.Names(), cobra.ShellCompDirectiveNoSpace))
+
+	// 出力先のコマンドは位置引数を取らない。--notify slack のように = を忘れると
+	// 値が位置引数に流れるので、それだけは分かるように案内する。
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		if f := cmd.Flags().Lookup("notify"); f != nil && f.Changed {
+			return newUsageError(fmt.Errorf("unexpected argument %q: pass notification targets with =, e.g. --notify=%s", args[0], args[0]))
+		}
+		return newUsageError(fmt.Errorf("unexpected argument %q", args[0]))
+	}
 }
 
-// writeChart は --svg が指定されていればチャートを書き出す。
-// 未指定なら何もしない。
-func writeChart(reports []metrics.Day) error {
-	if !svgRequested() {
-		return nil
-	}
-	if len(reports) == 0 {
-		return fmt.Errorf("svg: no data to plot")
-	}
+// warnedConflicts は警告済みの名前（コマンドの数だけ同じ警告を出さないため）。
+var warnedConflicts = map[string]bool{}
 
-	var (
-		path = resolveSVGPath(rootOpts.svgPath, rootOpts.from, rootOpts.to)
-		opt  = report.ChartOptions(reports, time.Now())
-	)
-
-	if err := writeOut("svg", path, func(w io.Writer) error {
-		return chart.RenderSVG(w, opt)
-	}); err != nil {
-		return err
+func warnFlagConflict(name string) {
+	if warnedConflicts[name] {
+		return
 	}
-
-	if path != svgPathStdout {
-		report.FprintSVGBuilt(chromeOut(), path)
-	}
-	return nil
+	warnedConflicts[name] = true
+	_, _ = fmt.Fprintf(os.Stderr, "warning: extension %q has the same name as the built-in --%s flag; use --sink %s instead\n", name, name, name)
 }
 
-// writeChartPage は --html が指定されていれば、チャートを直接埋め込んだ
-// 単体 HTML を書き出す。未指定なら何もしない。
-func writeChartPage(reports []metrics.Day) error {
-	if !htmlRequested() {
-		return nil
-	}
-	if len(reports) == 0 {
-		return fmt.Errorf("html: no data to plot")
-	}
-
-	path := resolveHTMLPath(rootOpts.htmlPath, rootOpts.from, rootOpts.to, true)
-
-	if err := writeOut("html", path, func(w io.Writer) error {
-		return chart.RenderPage(w, report.PageData(reports), chart.PageOptions{
-			Title:  pageTitle(),
-			Origin: cfg.GetString("service.url"),
-			GeneratedAt: time.Now().In(time.FixedZone("JST", 9*60*60)).
-				Format("2006-01-02 15:04 JST"),
-		})
-	}); err != nil {
-		return err
-	}
-
-	if path != svgPathStdout {
-		report.FprintHTMLBuilt(chromeOut(), path)
-	}
-	return nil
+// flagTaken は cmd にすでに name のフラグがあるか（自分の PersistentFlags と、親から継承するものも含む）。
+func flagTaken(cmd *cobra.Command, name string) bool {
+	return cmd.Flags().Lookup(name) != nil ||
+		cmd.PersistentFlags().Lookup(name) != nil ||
+		cmd.InheritedFlags().Lookup(name) != nil ||
+		name == "help"
 }
 
-// pageTitle は HTML の <title>。サービス名が設定されていれば頭に付ける。
-// 空文字を返した場合は chart 側の既定値になる。
-func pageTitle() string {
-	if name := cfg.GetString("service.name"); name != "" {
-		return name
-	}
-	return ""
-}
+// sinkSpecs は --sink / --notify / ファイルのフラグを `name[=arg]` の並びにまとめる。
+func sinkSpecs(cmd *cobra.Command) ([]string, error) {
+	specs := append([]string(nil), rootOpts.sinks...)
+	flags := cmd.Flags()
 
-// writeOut は render の出力を path に書く。"-" なら標準出力。
-// label はエラーメッセージの接頭辞（"svg" / "html"）。
-func writeOut(label, path string, render func(io.Writer) error) error {
-	if path == svgPathStdout {
-		return render(os.Stdout)
-	}
-
-	// --svg=out/cost.svg のように掘られたパスでも通るようにする。
-	// 出力先はユーザーのカレント配下のグラフで、秘匿情報は含まない。
-	if dir := filepath.Dir(path); dir != "." {
-		//nolint:gosec // G301: public chart output, not sensitive
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return fmt.Errorf("%s: %w", label, err)
+	if f := flags.Lookup("notify"); f != nil && f.Changed {
+		targets, _ := flags.GetStringSlice("notify")
+		for _, t := range targets {
+			name, _, _ := strings.Cut(t, "=")
+			if spec, ok := sink.Lookup(name); ok && spec.Kind != sink.KindNotify {
+				return nil, fmt.Errorf("%s is not a notification target; use --%s instead", name, name)
+			}
+			specs = append(specs, t)
 		}
 	}
 
-	//nolint:gosec // G304: フラグで受け取ったパスに書くのが仕様
-	f, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("%s: %w", label, err)
+	for _, spec := range sink.Specs() {
+		if spec.Kind != sink.KindFile {
+			continue
+		}
+		// 目印の無いフラグは、名前が同じだけの別物（--from など）。
+		f := flags.Lookup(spec.Name)
+		if f == nil || !f.Changed || f.Annotations[sinkFlagAnnotation] == nil {
+			continue
+		}
+		if v, _ := flags.GetString(spec.Name); v == fileFlagNoValue {
+			specs = append(specs, spec.Name)
+		} else {
+			specs = append(specs, spec.Name+"="+v)
+		}
 	}
-	defer func() { _ = f.Close() }()
-
-	if err := render(f); err != nil {
-		return fmt.Errorf("%s: %w", label, err)
-	}
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("%s: %w", label, err)
-	}
-	return nil
+	return specs, nil
 }
 
-// --- Slack ---
-
-// notifySlack は --notify が指定されていれば Slack にレポートを送る。
-// 未指定なら何もしない。aiBody / llm は AI 分析を伴わない report コマンドでは空。
-func notifySlack(ctx context.Context, rep []metrics.Day, topPages []ga4.PagePathRank, aiBody, llm string) error {
-	if !rootOpts.notify {
-		return nil
-	}
-
-	client, err := slack.New(
-		cfg.GetString("slack.webhook_url"),
-		cfg.GetString("service.name"),
-		cfg.GetString("vercel.project_url"),
-		cfg.GetString("service.url"),
-		cfg.GetString("service.chart_url"),
-	)
+// parseSinks は出力先のフラグを解釈し、標準出力の占有状況を stdoutTaken に反映する。
+func parseSinks(cmd *cobra.Command) ([]sink.Sink, error) {
+	specs, err := sinkSpecs(cmd)
 	if err != nil {
-		return err
+		return nil, newUsageError(err)
 	}
-
-	if err := client.Send(ctx, aiBody, rootOpts.to, rep, llm, topPages, rootOpts.topPagesLimit); err != nil {
-		return err
+	sinks, err := sink.Parse(specs, cfg)
+	if err != nil {
+		return nil, newUsageError(err)
 	}
+	stdoutTaken = sink.WritesStdout(sinks)
+	return sinks, nil
+}
 
-	report.FprintSlackSent(chromeOut())
-	return nil
+// withSinkFields は fields に sinks が必要とする field を足したもの（取得用）。
+func withSinkFields(fields []metrics.Field, sinks []sink.Sink) ([]metrics.Field, error) {
+	names := make([]string, 0, len(fields))
+	for _, f := range fields {
+		names = append(names, f.Name)
+	}
+	return metrics.Resolve(append(names, sink.RequiredFields(sinks)...))
 }

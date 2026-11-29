@@ -5,11 +5,9 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
 	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
 	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/ui"
@@ -86,43 +84,47 @@ func FprintHTMLBuilt(w io.Writer, path string) {
 	_, _ = fmt.Fprintln(w)
 }
 
-func PrintSomeDayReports(start, end time.Time, reports []metrics.Day, aiResponse string, llm string, topPages []ga4.PagePathRank, topPagesLimit int64) {
+// FprintSomeDayReports は期間ぶんの詳細レポート（Summary / Metrics / グラフ / 内訳 / 上位ページ）を w に書く。
+// ds は全 field を取得済みである前提。aiResponse / llm は AI 分析を伴わないときは空。
+func FprintSomeDayReports(w io.Writer, ds *metrics.Dataset, aiResponse string, llm string) {
 	var (
+		start, end, reports         = ds.From, ds.To, ds.Days
+		topPagesLimit               = ds.TopPagesLimit
 		allPv, allCost, metricsRows = Metrics(reports)
 		summaryRows                 = summary(start, end, reports, llm, allPv, allCost)
 		costByService               = LatestServiceCosts(reports)
-		topPath                     = FormatTopPage(topPages)
+		topPath                     = FormatTopPage(ds.Latest().TopPages)
 		endStr                      = end.Format("2006-01-02")
 	)
 
-	PrintSection("Summary")
-	fmt.Println()
-	WriteTableFn(os.Stdout, RowsToCells(summaryRows), StrLen)
+	FprintSection(w, "Summary")
+	_, _ = fmt.Fprintln(w)
+	WriteTableFn(w, RowsToCells(summaryRows), StrLen)
 
-	PrintSection("Metrics")
-	fmt.Println()
-	WriteTableFn(os.Stdout, metricsRows, StrLen)
+	FprintSection(w, "Metrics")
+	_, _ = fmt.Fprintln(w)
+	WriteTableFn(w, metricsRows, StrLen)
 
-	PrintSection("Graph of CostJPY/PV")
-	fmt.Println()
-	printGraph(reports)
+	FprintSection(w, "Graph of CostJPY/PV")
+	_, _ = fmt.Fprintln(w)
+	printGraph(w, reports)
 
-	PrintSection(fmt.Sprintf("Service Costs on %s", endStr))
-	fmt.Println()
-	WriteTableFn(os.Stdout, RowsToCells(costByService), StrLen)
+	FprintSection(w, fmt.Sprintf("Service Costs on %s", endStr))
+	_, _ = fmt.Fprintln(w)
+	WriteTableFn(w, RowsToCells(costByService), StrLen)
 
-	PrintSection(fmt.Sprintf("Top %d Page Paths on %s", topPagesLimit, endStr))
-	fmt.Println()
-	WriteTableFn(os.Stdout, RowsToCells(topPath), StrLen)
+	FprintSection(w, fmt.Sprintf("Top %d Page Paths on %s", topPagesLimit, endStr))
+	_, _ = fmt.Fprintln(w)
+	WriteTableFn(w, RowsToCells(topPath), StrLen)
 
 	if aiResponse != "" {
-		PrintSection("AI Analytics")
-		fmt.Println()
-		fmt.Println(aiResponse)
+		FprintSection(w, "AI Analytics")
+		_, _ = fmt.Fprintln(w)
+		_, _ = fmt.Fprintln(w, aiResponse)
 	}
 }
 
-func printGraph(reports []metrics.Day) {
+func printGraph(w io.Writer, reports []metrics.Day) {
 	const _maxWidth = 55
 	maxWidth := decimal.NewFromInt(int64(_maxWidth))
 	var maxCostPerPVJPY, minCostPerPVJPY decimal.Decimal
@@ -148,7 +150,7 @@ func printGraph(reports []metrics.Day) {
 		}
 	}
 	if !initialized || maxCostPerPVJPY.IsZero() {
-		fmt.Println("no data")
+		_, _ = fmt.Fprintln(w, "no data")
 		return
 	}
 
@@ -156,7 +158,7 @@ func printGraph(reports []metrics.Day) {
 
 	for _, r := range reports {
 		if r.PV.IsZero() {
-			fmt.Printf(" %s ▏  %s\n", r.Date.Format("01/02 (Mon)"), ui.MossGray("no data"))
+			_, _ = fmt.Fprintf(w, " %s ▏  %s\n", r.Date.Format("01/02 (Mon)"), ui.MossGray("no data"))
 			continue
 		}
 		var legend string
@@ -176,6 +178,6 @@ func printGraph(reports []metrics.Day) {
 			legend = ui.LightGray(costPerPVJPYStr)
 		}
 
-		fmt.Printf(" %s ▏ %s  %s\n", r.Date.Format("01/02 (Mon)"), strings.Repeat("━", int(barLen)), legend)
+		_, _ = fmt.Fprintf(w, " %s ▏ %s  %s\n", r.Date.Format("01/02 (Mon)"), strings.Repeat("━", int(barLen)), legend)
 	}
 }
