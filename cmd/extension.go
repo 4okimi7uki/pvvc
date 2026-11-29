@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -353,7 +352,7 @@ var extensionListCmd = &cobra.Command{
 			for _, e := range exts {
 				rows = append(rows, []string{e.Name, dash(e.Source.Repo), dash(displayVersion(e)), e.Kind})
 			}
-			writeList(os.Stdout, rows)
+			ui.WriteList(os.Stdout, rows)
 			return nil
 		case output.FormatJSON:
 			if exts == nil {
@@ -378,39 +377,6 @@ var extensionRemoveCmd = &cobra.Command{
 		_, _ = fmt.Fprintf(os.Stderr, "\n %s %s\n\n", ui.Green("Removed"), ui.Bold(args[0]))
 		return nil
 	},
-}
-
-// writeList は gh の一覧と同じ見た目の表を書く。
-// 1 行目は見出しで、グレーの下線を列幅いっぱいに引く。
-// 色の制御文字で幅がずれないよう、幅は色を付ける前の文字列で測る。
-func writeList(w io.Writer, rows [][]string) {
-	const gap = 2
-	widths := make([]int, len(rows[0]))
-	for _, row := range rows {
-		for i, cell := range row {
-			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
-		}
-	}
-
-	for r, row := range rows {
-		var b strings.Builder
-		for i, cell := range row {
-			pad := widths[i] - utf8.RuneCountInString(cell)
-			last := i == len(row)-1
-			switch {
-			case r == 0:
-				b.WriteString(ui.Header(cell + strings.Repeat(" ", pad)))
-			case last:
-				b.WriteString(cell)
-			default:
-				b.WriteString(cell + strings.Repeat(" ", pad))
-			}
-			if !last {
-				b.WriteString(strings.Repeat(" ", gap))
-			}
-		}
-		_, _ = fmt.Fprintln(w, b.String())
-	}
 }
 
 // displayVersion はマニフェストの version。無ければリリースのタグ（"<name>/" は外す）。
