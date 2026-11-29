@@ -19,5 +19,6 @@ var (
 )
 
 // Header は一覧の見出し（グレー + 下線）。
-// ANSI の bright black はテーマによって白っぽく出るので、区切り線（MossGray）と同じ RGB で指定する。
-var Header = color.RGB(96, 94, 82).Add(color.Underline).SprintFunc()
+// ANSI の bright black はテーマによって白っぽく出るので、RGB で指定する。
+// 黒背景でも白背景でも読めて、本文より一段控えめに見える中間のグレーにしている。
+var Header = color.RGB(150, 150, 150).Add(color.Underline).SprintFunc()
