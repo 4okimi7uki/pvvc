@@ -144,7 +144,6 @@ pvvc report --from 2026-11-01 --to 2026-11-30
 ### データを取得する（スクリプト・AI エージェント向け）
 
 ```bash
-pvvc fields                                  # 使える field の一覧
 pvvc get --fields date,pv,cost_per_pv_jpy    # 必要な列だけ
 pvvc get --fields date,top_pages --top-pages 5 --format ndjson
 pvvc get --from 2026-11-01 --to 2026-11-30 --format csv > november.csv
@@ -163,6 +162,7 @@ pvvc get --from 2026-11-01 --to 2026-11-30 --format csv > november.csv
 
 `--fields` を省略すると、`top_pages` と `cost_by_service` 以外の field を出力します。
 `--format` は `table` / `json` / `ndjson` / `csv` から選べます。
+`pvvc get --schema --format json` で、field の型・単位・呼ぶ API を JSON で取得できます。
 標準出力が端末なら `table`、パイプやファイルなら `json` が既定です。
 
 ```json
@@ -253,7 +253,6 @@ pvvc extension remove echo
 | `pvvc init`             | 認証情報をインタラクティブに設定                |
 | `pvvc report`           | PV・コストのレポートをターミナルに表示          |
 | `pvvc get`              | 日別のメトリクスを JSON / CSV などで出力        |
-| `pvvc fields`           | `pvvc get --fields` で使える field の一覧       |
 | `pvvc analyze`          | AI によるトラフィック・コスト分析を実行         |
 | `pvvc extension` (`ext`) | 拡張機能のインストール・一覧・更新・削除       |
 

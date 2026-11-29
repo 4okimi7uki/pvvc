@@ -10,7 +10,7 @@
 
 「必須」は、その API を使うときに必要という意味です。
 pvvc は取得する field に必要な API の設定だけをチェックします（例: `pvvc get --fields date,pv` なら GA4 の設定だけで動きます）。
-どの field がどの API を使うかは `pvvc fields` で確認できます。
+どの field がどの API を使うかは `pvvc get --schema` で確認できます。
 
 ---
 

@@ -22,7 +22,7 @@ const (
 )
 
 // Field は 1 日ぶんのレコードに含められる列の定義。
-// エージェントが `pvvc fields` で自己発見できるよう、型・単位・説明を持たせる。
+// エージェントが `pvvc get --schema` で自己発見できるよう、型・単位・説明を持たせる。
 type Field struct {
 	Name        string   `json:"name"`
 	Type        string   `json:"type"`

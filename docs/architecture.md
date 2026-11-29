@@ -14,7 +14,6 @@ pvvc/
 ├── cmd/                  # CLI コマンド定義（cobra）
 │   ├── root.go           # ルートコマンド・共通フラグ・Execute（拡張機能の読み込み）
 │   ├── get.go            # pvvc get
-│   ├── fields.go         # pvvc fields
 │   ├── report.go         # pvvc report
 │   ├── analysis.go       # pvvc analyze
 │   ├── extension.go      # pvvc extension（install / list / upgrade / remove）と拡張コマンドの実行
@@ -94,7 +93,7 @@ field レジストリと、必要なデータソースだけを呼ぶ Fetcher �
 - `Resolve()` で名前から field を引き、`Fetcher.Fetch()` は field が必要とするソースだけを `errgroup` で並列に取得します
 - 取得結果は `Dataset`（期間・field・日ごとの `Day`）です。CLI の出力・AI・Sink はすべて `Dataset` を受け取ります
 
-field を追加するときは `field.go` のレジストリに足します。`pvvc fields`、`get --help`、補完はレジストリから自動で生成されます。
+field を追加するときは `field.go` のレジストリに足します。`get --schema`、`get --help`、補完はレジストリから自動で生成されます。
 
 ### `internal/output`
 

@@ -53,7 +53,7 @@ pvvc の拡張機能の仕組みと作り方を説明します。
 | `kind`            |  ✅  | `command` / `notify` / `file`                                                  |
 | `description`     |  ✅  | help に出る 1 行の説明                                                         |
 | `version`         |  -   | `pvvc extension list` に出るバージョン                                         |
-| `required_fields` |  -   | `notify` / `file` が受け取りたい field（`pvvc fields` の名前）                 |
+| `required_fields` |  -   | `notify` / `file` が受け取りたい field（`pvvc get --schema` の名前）                 |
 | `executable`      |  -   | 実行ファイル名。省略時は `pvvc-<name>`（Windows では `.exe` 付き）             |
 | `hidden`          |  -   | `true` なら `command` を help や補完に出さない                                 |
 

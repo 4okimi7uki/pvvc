@@ -11,7 +11,7 @@ Use `pvvc get` for data: it calls only the APIs the requested fields need and pr
 ## Discover fields
 
 ```bash
-pvvc fields --format json
+pvvc get --schema --format json
 ```
 
 Each entry has `name`, `type`, `unit`, `description`, `sources` (APIs it calls), and `default`.
