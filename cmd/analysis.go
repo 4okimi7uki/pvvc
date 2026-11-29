@@ -29,7 +29,7 @@ var analyzeCmd = &cobra.Command{
 	Long:         "Analyze traffic and hosting cost with AI. This command fetches GA4 pageviews, Vercel costs, and FX rates, prepares the data, and sends it to an AI model for deeper interpretation and summary.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// 設定不足や標準出力の取り合いは、ロゴを出す前・API を叩く前に止める。
-		sinks, err := parseSinks()
+		sinks, err := parseSinks(cmd)
 		if err != nil {
 			return err
 		}

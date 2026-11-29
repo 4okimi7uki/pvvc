@@ -32,27 +32,21 @@ var getCmd = &cobra.Command{
   pvvc get --fields date,top_pages --top-pages 5 --format ndjson
   pvvc get --from 2026-11-28 --to 2026-11-28 --fields date,cost_by_service
   pvvc get --from 2026-11-01 --to 2026-11-30 --format csv > november.csv
-  pvvc get --format report --sink slack --sink html`,
+  pvvc get --fields date,pv --html=web/index.html`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		format, err := output.ParseFormat(getOpts.format, defaultFormat())
 		if err != nil {
 			return newUsageError(err)
 		}
 
-		// 表示する field。report は全 field を使う固定の画面なので --fields とは併用できない。
 		fields := metrics.Defaults()
-		switch {
-		case format == output.FormatReport && len(getOpts.fields) > 0:
-			return newUsageError(fmt.Errorf("--fields cannot be used with --format report"))
-		case format == output.FormatReport:
-			fields = metrics.All()
-		case len(getOpts.fields) > 0:
+		if len(getOpts.fields) > 0 {
 			if fields, err = metrics.Resolve(getOpts.fields); err != nil {
 				return newUsageError(err)
 			}
 		}
 
-		sinks, err := parseSinks()
+		sinks, err := parseSinks(cmd)
 		if err != nil {
 			return err
 		}
@@ -115,12 +109,16 @@ func getLong() string {
 	}
 	b.WriteString("\nRun \"pvvc fields --format json\" for types, units, and the APIs each field needs.\n\n")
 	b.WriteString("The default --format is \"table\" when stdout is a terminal and \"json\" otherwise.\n")
-	b.WriteString("\"--format report\" prints the full human-readable report (summary, service costs, top pages).\n\n")
-	b.WriteString("Sinks (--sink) send the result elsewhere; the fields they need are fetched automatically:\n")
-	b.WriteString("  slack           post the report to SLACK_WEBHOOK_URL\n")
-	b.WriteString("  svg[=path|-]    write the cost x PV chart as SVG (default: pvvc_svg/pvvc-<from>_<to>.svg)\n")
-	b.WriteString("  html[=path|-]   write the chart as a standalone HTML page (default: web/index.html)")
-	return b.String()
+	b.WriteString("For the full human-readable report, use \"pvvc report\".\n\n")
+	b.WriteString("Outputs (--notify, --svg, --html, or --sink <name>[=arg]); the fields they need are fetched automatically:\n")
+	for _, spec := range sink.Specs() {
+		flag := "--notify=" + spec.Name
+		if spec.Kind == sink.KindFile {
+			flag = "--" + spec.Name + "[=path]"
+		}
+		fmt.Fprintf(&b, "  %-16s %s\n", flag, spec.Usage)
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // completeFields は --fields の補完候補。カンマ区切りの途中でも残りの field を出す。
@@ -167,6 +165,6 @@ func init() {
 	getCmd.Flags().BoolVar(&raw, "raw", false, "print raw API responses from GA4 and Vercel to stderr")
 	_ = getCmd.Flags().MarkHidden("raw")
 	getCmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "do not print the data to stdout (sinks still run)")
-	addSinkFlag(getCmd)
+	addSinkFlags(getCmd)
 	addPeriodFlags(getCmd)
 }

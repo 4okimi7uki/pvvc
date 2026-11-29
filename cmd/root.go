@@ -103,7 +103,7 @@ func addCommonFlags(cmd *cobra.Command) {
 	cmd.PersistentFlags().BoolVar(&raw, "raw", false, "print raw API responses from GA4 and Vercel")
 	_ = cmd.PersistentFlags().MarkHidden("raw")
 	cmd.PersistentFlags().Int64Var(&rootOpts.topPagesLimit, "top-pages", 20, "access top pages limit")
-	addSinkFlag(cmd)
+	addSinkFlags(cmd)
 	addPeriodFlags(cmd)
 }
 

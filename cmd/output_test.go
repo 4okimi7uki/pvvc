@@ -4,18 +4,26 @@ import (
 	"bytes"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/report"
 )
 
-// withSinks は rootOpts.sinks / stdoutTaken を差し替えてテスト後に戻す。
-func withSinks(t *testing.T, specs ...string) {
+// withSinks は --sink を受け付けるテスト用コマンドを作り、--sink に specs を入れる。
+// rootOpts.sinks / stdoutTaken はテスト後に戻す。
+func withSinks(t *testing.T, specs ...string) *cobra.Command {
 	t.Helper()
 	prevSinks, prevTaken := rootOpts.sinks, stdoutTaken
 	t.Cleanup(func() { rootOpts.sinks, stdoutTaken = prevSinks, prevTaken })
+
+	cmd := &cobra.Command{Use: "test"}
+	addSinkFlags(cmd)
 	rootOpts.sinks = specs
+	return cmd
 }
 
 // 標準出力を使う Sink があるときだけ、装飾的な出力が stderr に逃げること。
@@ -31,8 +39,8 @@ func TestParseSinksRoutesChrome(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(join(tt.specs), func(t *testing.T) {
-			withSinks(t, tt.specs...)
-			if _, err := parseSinks(); err != nil {
+			cmd := withSinks(t, tt.specs...)
+			if _, err := parseSinks(cmd); err != nil {
 				t.Fatal(err)
 			}
 			if stdoutTaken != tt.wantTaken {
@@ -51,8 +59,8 @@ func TestParseSinksRoutesChrome(t *testing.T) {
 
 // 2 つの Sink が標準出力を取り合ったら、指定ミスとして exit 2 で止めること。
 func TestParseSinksRejectsTwoStdoutSinks(t *testing.T) {
-	withSinks(t, "svg=-", "html=-")
-	_, err := parseSinks()
+	cmd := withSinks(t, "svg=-", "html=-")
+	_, err := parseSinks(cmd)
 	if err == nil {
 		t.Fatal("svg=- と html=- の併用がエラーにならない")
 	}
@@ -62,8 +70,8 @@ func TestParseSinksRejectsTwoStdoutSinks(t *testing.T) {
 }
 
 func TestParseSinksUnknown(t *testing.T) {
-	withSinks(t, "teams")
-	if _, err := parseSinks(); err == nil || exitCode(err) != exitUsage {
+	cmd := withSinks(t, "teams")
+	if _, err := parseSinks(cmd); err == nil || exitCode(err) != exitUsage {
 		t.Errorf("未知の Sink が指定ミスにならない: %v", err)
 	}
 }
@@ -86,10 +94,64 @@ func TestPrintResult(t *testing.T) {
 	}
 }
 
+// --notify / ファイルのフラグが --sink と同じ指定に展開されること。
+func TestSinkSpecs(t *testing.T) {
+	tests := []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"--notify"}, []string{"slack"}}, // v1 と同じ意味
+		{[]string{"--notify=slack"}, []string{"slack"}},
+		{[]string{"--svg"}, []string{"svg"}},
+		{[]string{"--svg=docs/cost.svg"}, []string{"svg=docs/cost.svg"}},
+		{[]string{"--html=-"}, []string{"html=-"}},
+		{[]string{"--sink", "svg=a.svg", "--html", "--notify"}, []string{"svg=a.svg", "slack", "html"}},
+	}
+	for _, tt := range tests {
+		t.Run(join(tt.args), func(t *testing.T) {
+			cmd := withSinks(t)
+			if err := cmd.ParseFlags(tt.args); err != nil {
+				t.Fatal(err)
+			}
+			got, err := sinkSpecs(cmd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("sinkSpecs() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// ファイルの Sink を --notify に渡したら、正しいフラグを案内して止めること。
+func TestNotifyRejectsFileSink(t *testing.T) {
+	cmd := withSinks(t)
+	if err := cmd.ParseFlags([]string{"--notify=svg"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := parseSinks(cmd)
+	if err == nil || exitCode(err) != exitUsage || !strings.Contains(err.Error(), "--svg") {
+		t.Errorf("--notify=svg が --svg を案内する指定ミスにならない: %v", err)
+	}
+}
+
+// --notify slack（= 忘れ）は = を付けるよう案内すること。
+func TestNotifyWithoutEqualsHint(t *testing.T) {
+	cmd := withSinks(t)
+	if err := cmd.ParseFlags([]string{"--notify", "slack"}); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Args(cmd, cmd.Flags().Args())
+	if err == nil || !strings.Contains(err.Error(), "--notify=slack") {
+		t.Errorf("= を付けるよう案内されない: %v", err)
+	}
+}
+
 // Sink が必要とする field が取得対象に足されること（重複はしない）。
 func TestWithSinkFields(t *testing.T) {
-	withSinks(t, "html=out.html")
-	sinks, err := parseSinks()
+	cmd := withSinks(t, "html=out.html")
+	sinks, err := parseSinks(cmd)
 	if err != nil {
 		t.Fatal(err)
 	}

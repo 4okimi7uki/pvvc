@@ -31,15 +31,25 @@ const (
 var htmlAutoPath = filepath.Join("web", "index.html")
 
 func init() {
-	Register("svg", func(arg string, _ *viper.Viper) (Sink, error) {
-		return &svgSink{path: arg}, nil
+	Register(Spec{
+		Name:  "svg",
+		Kind:  KindFile,
+		Usage: "write the cost x PV chart as SVG to this path, or - for stdout (default: pvvc_svg/pvvc-<from>_<to>.svg)",
+		New: func(arg string, _ *viper.Viper) (Sink, error) {
+			return &svgSink{path: arg}, nil
+		},
 	})
-	Register("html", func(arg string, v *viper.Viper) (Sink, error) {
-		return &htmlSink{
-			path:   arg,
-			title:  v.GetString("service.name"),
-			origin: v.GetString("service.url"),
-		}, nil
+	Register(Spec{
+		Name:  "html",
+		Kind:  KindFile,
+		Usage: "write the chart as a standalone HTML page to this path, or - for stdout (default: web/index.html)",
+		New: func(arg string, v *viper.Viper) (Sink, error) {
+			return &htmlSink{
+				path:   arg,
+				title:  v.GetString("service.name"),
+				origin: v.GetString("service.url"),
+			}, nil
+		},
 	})
 }
 

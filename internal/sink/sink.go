@@ -45,23 +45,68 @@ type Sink interface {
 // 設定不足などはここでエラーにして、API を叩く前に止める。
 type Factory func(arg string, v *viper.Viper) (Sink, error)
 
-var registry = map[string]Factory{}
+// Kind は Sink の種類。CLI での指定のしかたが変わる。
+type Kind int
 
-// Register は Sink を名前で登録する。各実装の init から呼ぶ。
-func Register(name string, f Factory) {
-	if _, dup := registry[name]; dup {
-		panic("sink: duplicate registration: " + name)
+const (
+	// KindNotify は人に知らせる Sink（slack など）。`--notify=slack,mail` で選ぶ。
+	KindNotify Kind = iota
+	// KindFile は成果物を書き出す Sink（svg / html）。`--<name>[=path]` のフラグが生える。
+	KindFile
+)
+
+// Spec は登録する Sink の定義。KindFile の Name はそのままフラグ名にもなる。
+type Spec struct {
+	Name  string
+	Kind  Kind
+	Usage string
+	New   Factory
+}
+
+// Lookup は名前から Sink の定義を引く。
+func Lookup(name string) (Spec, bool) {
+	spec, ok := registry[name]
+	return spec, ok
+}
+
+// NamesOf は kind の Sink 名（昇順）。
+func NamesOf(kind Kind) []string {
+	var out []string
+	for _, spec := range Specs() {
+		if spec.Kind == kind {
+			out = append(out, spec.Name)
+		}
 	}
-	registry[name] = f
+	return out
+}
+
+var registry = map[string]Spec{}
+
+// Register は Sink を登録する。各実装の init から呼ぶ。
+func Register(spec Spec) {
+	if _, dup := registry[spec.Name]; dup {
+		panic("sink: duplicate registration: " + spec.Name)
+	}
+	registry[spec.Name] = spec
+}
+
+// Specs は登録済みの Sink 定義（名前の昇順）。
+func Specs() []Spec {
+	out := make([]Spec, 0, len(registry))
+	for _, spec := range registry {
+		out = append(out, spec)
+	}
+	slices.SortFunc(out, func(a, b Spec) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }
 
 // Names は登録済みの Sink 名（昇順）。
 func Names() []string {
-	out := make([]string, 0, len(registry))
-	for n := range registry {
-		out = append(out, n)
+	specs := Specs()
+	out := make([]string, len(specs))
+	for i, spec := range specs {
+		out[i] = spec.Name
 	}
-	slices.Sort(out)
 	return out
 }
 
@@ -72,13 +117,13 @@ func Parse(specs []string, v *viper.Viper) ([]Sink, error) {
 		out    []Sink
 		stdout string
 	)
-	for _, spec := range specs {
-		name, arg, _ := strings.Cut(spec, "=")
-		f, ok := registry[name]
+	for _, raw := range specs {
+		name, arg, _ := strings.Cut(raw, "=")
+		spec, ok := registry[name]
 		if !ok {
 			return nil, fmt.Errorf("unknown sink: %s (available: %s)", name, strings.Join(Names(), ", "))
 		}
-		s, err := f(arg, v)
+		s, err := spec.New(arg, v)
 		if err != nil {
 			return nil, fmt.Errorf("sink %s: %w", name, err)
 		}
