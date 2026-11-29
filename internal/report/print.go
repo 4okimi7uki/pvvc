@@ -18,6 +18,23 @@ const barWidth = 100
 func StrLen(s string) int { return len(s) }
 
 func WriteTableFn(w io.Writer, rows [][]string, widthFn func(string) int) {
+	writeTable(w, rows, widthFn, false)
+}
+
+// writeHeaderTable は 1 行目を見出しとして書く WriteTableFn（大文字 + グレーの下線）。
+// 端末向けのレポートだけで使う（Slack には色の制御文字を送らない）。
+func writeHeaderTable(w io.Writer, rows [][]string) {
+	writeTable(w, rows, StrLen, true)
+}
+
+func writeTable(w io.Writer, rows [][]string, widthFn func(string) int, header bool) {
+	if header {
+		h := make([]string, len(rows[0]))
+		for i, cell := range rows[0] {
+			h[i] = strings.ToUpper(cell)
+		}
+		rows = append([][]string{h}, rows[1:]...)
+	}
 	colWidths := make([]int, len(rows[0]))
 
 	for _, row := range rows {
@@ -28,10 +45,14 @@ func WriteTableFn(w io.Writer, rows [][]string, widthFn func(string) int) {
 		}
 	}
 
-	for _, row := range rows {
+	for r, row := range rows {
 		_, _ = fmt.Fprint(w, " ")
 		for i, cell := range row {
 			padding := max(colWidths[i]-widthFn(cell), 0)
+			if header && r == 0 {
+				_, _ = fmt.Fprintf(w, "%s  ", ui.Header(cell+strings.Repeat(" ", padding)))
+				continue
+			}
 			_, _ = fmt.Fprintf(w, "%s%s  ", cell, strings.Repeat(" ", padding))
 		}
 		_, _ = fmt.Fprintln(w)
@@ -103,7 +124,7 @@ func FprintSomeDayReports(w io.Writer, ds *metrics.Dataset, aiResponse string, l
 
 	FprintSection(w, "Metrics")
 	_, _ = fmt.Fprintln(w)
-	WriteTableFn(w, metricsRows, StrLen)
+	writeHeaderTable(w, metricsRows)
 
 	FprintSection(w, "Graph of CostJPY/PV")
 	_, _ = fmt.Fprintln(w)
