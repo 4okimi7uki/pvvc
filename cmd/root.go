@@ -38,11 +38,11 @@ var rootCmd = &cobra.Command{
 	Long:         "pvvc fetches GA4 pageviews, Vercel costs, and FX rates to help you report on and analyze the relationship between traffic and hosting cost.",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		if rootOpts.from.After(rootOpts.to) || rootOpts.from.Equal(rootOpts.to) {
-			return fmt.Errorf("--from must be before --to")
+			return newUsageError(fmt.Errorf("--from must be before --to"))
 		}
 		// 両方を標準出力に流すと混ざって両方壊れる。
 		if svgToStdout() && htmlToStdout() {
-			return fmt.Errorf("--svg=- and --html=- cannot be used together")
+			return newUsageError(fmt.Errorf("--svg=- and --html=- cannot be used together"))
 		}
 
 		return nil
@@ -62,12 +62,19 @@ var rootCmd = &cobra.Command{
 
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
-		os.Exit(1)
+		// stderr が端末でなければ呼び出し元はプログラムとみなし、JSON で返す。
+		printError(os.Stderr, err, !ui.IsTerminal(os.Stderr))
+		os.Exit(exitCode(err))
 	}
 }
 
 func init() {
 	rootCmd.Flags().BoolVarP(&showVersion, "version", "v", false, "print version information")
+	// エラー表示は Execute で一括して行う（JSON 化のため）。
+	rootCmd.SilenceErrors = true
+	rootCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return newUsageError(err)
+	})
 }
 
 func runWith(fn func(ctx context.Context) error) error {
@@ -106,7 +113,11 @@ func addCommonFlags(cmd *cobra.Command) {
 	cmd.PersistentFlags().Lookup("svg").NoOptDefVal = "auto"
 	cmd.PersistentFlags().StringVar(&rootOpts.htmlPath, "html", "", "write the chart as a standalone HTML page to this path (default: web/index.html)")
 	cmd.PersistentFlags().Lookup("html").NoOptDefVal = "auto"
+	addPeriodFlags(cmd)
+}
 
+// addPeriodFlags は対象期間の --from / --to。
+func addPeriodFlags(cmd *cobra.Command) {
 	// Default: 1 week. Use local calendar date stored as UTC midnight to match
 	// bare-date parsing (time.Parse("2006-01-02", ...) always returns UTC midnight).
 	now := time.Now()

@@ -78,6 +78,9 @@ func (c *Client) Analyze(ctx context.Context, reports []metrics.Day, update func
 }
 
 func isRateLimitError(err error) bool {
+	if err == nil {
+		return false
+	}
 	var apiErr *googleapi.Error
 	if errors.As(err, &apiErr) {
 		return apiErr.Code == 429 || apiErr.Code == 503
