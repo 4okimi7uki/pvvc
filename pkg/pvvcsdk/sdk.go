@@ -67,6 +67,8 @@ type Manifest struct {
 	RequiredFields []string `json:"required_fields,omitempty"`
 	// Executable は実行ファイル名。省略時は "pvvc-<name>"（Windows では ".exe" 付き）。
 	Executable string `json:"executable,omitempty"`
+	// Hidden なら command を help や補完に出さない（知っている人だけが打てる隠しコマンド）。
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // SinkInput は notify / file の拡張機能が標準入力で受け取る JSON。

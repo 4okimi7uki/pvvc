@@ -86,6 +86,7 @@ func extensionCommand(ext extension.Extension, version string) *cobra.Command {
 	return &cobra.Command{
 		Use:                ext.Name,
 		Short:              ext.Description + " (extension)",
+		Hidden:             ext.Hidden,
 		DisableFlagParsing: true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, args []string) error {

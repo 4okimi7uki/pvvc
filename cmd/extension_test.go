@@ -65,3 +65,26 @@ func TestBuiltinsExcludeExtensions(t *testing.T) {
 		t.Error("組み込みのコマンド / Sink が組み込み扱いになっていない")
 	}
 }
+
+// hidden の command は help / 補完に出ないこと（実行はできる）。
+func TestHiddenExtensionCommand(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("PVVC_EXTENSIONS_DIR", root)
+	dir := filepath.Join(root, "zzsecret")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "pvvc-extension.json"), []byte(`{"protocol":1,"name":"zzsecret","kind":"command","hidden":true}`), 0o600)
+
+	prev := builtins
+	t.Cleanup(func() { builtins = prev })
+	loadExtensions()
+
+	c, _, err := rootCmd.Find([]string{"zzsecret"})
+	if err != nil || c.Name() != "zzsecret" {
+		t.Fatalf("隠しコマンドが登録されていない: %v", err)
+	}
+	if !c.Hidden {
+		t.Error("hidden のコマンドが help に出る状態になっている")
+	}
+}
