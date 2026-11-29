@@ -18,8 +18,9 @@ import (
 
 // Analysis は AI 分析の結果。analyze コマンドのときだけ入る。
 type Analysis struct {
-	Body string
-	LLM  string
+	Body  string
+	LLM   string
+	Model string
 }
 
 // Input は Sink に渡すもの一式。
@@ -84,10 +85,17 @@ var registry = map[string]Spec{}
 
 // Register は Sink を登録する。各実装の init から呼ぶ。
 func Register(spec Spec) {
+	if err := register(spec); err != nil {
+		panic(err)
+	}
+}
+
+func register(spec Spec) error {
 	if _, dup := registry[spec.Name]; dup {
-		panic("sink: duplicate registration: " + spec.Name)
+		return fmt.Errorf("sink: %q is already registered", spec.Name)
 	}
 	registry[spec.Name] = spec
+	return nil
 }
 
 // Specs は登録済みの Sink 定義（名前の昇順）。
