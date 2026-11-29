@@ -24,16 +24,16 @@ func New(apiKey, serviceName string, promptPath string) *Client {
 	return &Client{apiKey: apiKey, serviceName: serviceName, promptPath: promptPath}
 }
 
-func (c *Client) Analyze(ctx context.Context, reports []metrics.Day, update func(string)) (string, error) {
+func (c *Client) Analyze(ctx context.Context, ds *metrics.Dataset, update func(string)) (ai.Result, error) {
 	client := anthropic.NewClient(
 		option.WithHTTPClient(httpclient.New()),
 		option.WithAPIKey(c.apiKey),
 	)
 
-	data := ai.BuildPromptData(reports, c.serviceName)
+	data := ai.BuildPromptData(ds, c.serviceName)
 	prompt, err := ai.BuildPrompt(ctx, c.promptPath, data)
 	if err != nil {
-		return "", fmt.Errorf("build prompt: %w", err)
+		return ai.Result{}, fmt.Errorf("build prompt: %w", err)
 	}
 
 	// Note: 新しいモデルが出た際はここを更新
@@ -69,14 +69,14 @@ func (c *Client) Analyze(ctx context.Context, reports []metrics.Day, update func
 					result += variant.Text
 				}
 			}
-			return result, nil
+			return ai.Result{Body: result, Model: model}, nil
 		}
 		if !isRateLimitError(retryErr) || i == len(claudeModels)-1 {
-			return "", fmt.Errorf("claude: generate content: %w", retryErr)
+			return ai.Result{}, fmt.Errorf("claude: generate content: %w", retryErr)
 		}
 	}
 
-	return "", fmt.Errorf("claude: generate content: all models exhausted")
+	return ai.Result{}, fmt.Errorf("claude: generate content: all models exhausted")
 }
 
 func isRateLimitError(err error) bool {

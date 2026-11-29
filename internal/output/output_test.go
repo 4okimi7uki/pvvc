@@ -133,3 +133,25 @@ func TestTableRowsExpandsArrays(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
+
+// analyze の JSON は analysis と、get と同じ形の data を持つこと。
+func TestWriteAnalysis(t *testing.T) {
+	var buf bytes.Buffer
+	a := Analysis{LLM: "gemini", Model: "gemini-3-flash-preview", Body: "PV は横ばい"}
+	if err := WriteAnalysis(&buf, a, sample(t, "date", "pv")); err != nil {
+		t.Fatal(err)
+	}
+	var back struct {
+		Analysis Analysis `json:"analysis"`
+		Data     struct {
+			Fields []string         `json:"fields"`
+			Days   []map[string]any `json:"days"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &back); err != nil {
+		t.Fatalf("JSON として読めない: %v\n%s", err, buf.String())
+	}
+	if back.Analysis != a || len(back.Data.Days) != 2 || len(back.Data.Fields) != 2 {
+		t.Errorf("中身が期待と違う: %+v", back)
+	}
+}

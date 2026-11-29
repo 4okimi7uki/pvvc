@@ -21,10 +21,14 @@ import (
 // parseSinks で決まる。
 var stdoutTaken bool
 
+// machineOutput は標準出力にプログラム向けのデータ（JSON）を出すか。
+// このときはロゴや実行時間を出さず、完了表示は stderr に出す。
+var machineOutput bool
+
 // chromeOut はロゴや実行時間などの装飾的な出力先。
-// 成果物を標準出力に流すときだけ stderr になる。
+// 成果物やデータを標準出力に流すときは stderr になる。
 func chromeOut() io.Writer {
-	if stdoutTaken {
+	if stdoutTaken || machineOutput {
 		return os.Stderr
 	}
 	return os.Stdout

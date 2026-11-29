@@ -77,7 +77,9 @@ func runWith(fn func(ctx context.Context) error) error {
 
 	resolvedVersion := gh.ResolvedVersion()
 	ctx := context.Background()
-	ui.FprintLogo(chromeOut(), resolvedVersion)
+	if !machineOutput {
+		ui.FprintLogo(chromeOut(), resolvedVersion)
+	}
 
 	configWarnings := config.Warnings(cfg)
 	if len(configWarnings) > 0 {
@@ -92,8 +94,10 @@ func runWith(fn func(ctx context.Context) error) error {
 		return err
 	}
 
-	elapsed := time.Since(executeTime)
-	_, _ = fmt.Fprintf(chromeOut(), "\n───\nDone in %.1fs 🕊️\n\n", elapsed.Seconds())
+	if !machineOutput {
+		elapsed := time.Since(executeTime)
+		_, _ = fmt.Fprintf(chromeOut(), "\n───\nDone in %.1fs 🕊️\n\n", elapsed.Seconds())
+	}
 
 	return nil
 }

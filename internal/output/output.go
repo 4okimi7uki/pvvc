@@ -91,22 +91,26 @@ func records(ds *metrics.Dataset) []record {
 	return out
 }
 
+func newDatasetJSON(ds *metrics.Dataset) datasetJSON {
+	names := make([]string, len(ds.Fields))
+	for i, f := range ds.Fields {
+		names[i] = f.Name
+	}
+	return datasetJSON{
+		From:   ds.From.Format("2006-01-02"),
+		To:     ds.To.Format("2006-01-02"),
+		Fields: names,
+		Days:   records(ds),
+	}
+}
+
 // WriteDataset は ds を format で w に書く。
 func WriteDataset(w io.Writer, format Format, ds *metrics.Dataset) error {
 	switch format {
 	case FormatJSON:
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
-		names := make([]string, len(ds.Fields))
-		for i, f := range ds.Fields {
-			names[i] = f.Name
-		}
-		return enc.Encode(datasetJSON{
-			From:   ds.From.Format("2006-01-02"),
-			To:     ds.To.Format("2006-01-02"),
-			Fields: names,
-			Days:   records(ds),
-		})
+		return enc.Encode(newDatasetJSON(ds))
 
 	case FormatNDJSON:
 		enc := json.NewEncoder(w)
@@ -194,6 +198,23 @@ func tableRows(ds *metrics.Dataset) [][]string {
 		}
 	}
 	return rows
+}
+
+// Analysis は analyze の JSON に載せる AI 分析の結果。
+type Analysis struct {
+	LLM   string `json:"llm"`
+	Model string `json:"model"`
+	Body  string `json:"body"`
+}
+
+// WriteAnalysis は AI 分析の結果と、分析に使ったデータ（ds.Fields の列）を JSON で w に書く。
+func WriteAnalysis(w io.Writer, a Analysis, ds *metrics.Dataset) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(struct {
+		Analysis Analysis    `json:"analysis"`
+		Data     datasetJSON `json:"data"`
+	}{a, newDatasetJSON(ds)})
 }
 
 // csvCell は CSV の 1 セル。配列の列は JSON 文字列として埋め込む。
