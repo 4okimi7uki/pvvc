@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
@@ -43,6 +44,8 @@ type Source struct {
 	Repo string `json:"repo"`
 	// Path はローカルから入れたときの元のディレクトリ。
 	Path string `json:"path,omitempty"`
+	// Tag は GitHub から入れたときのリリースのタグ。
+	Tag string `json:"tag,omitempty"`
 }
 
 // SourceLocal はローカルのディレクトリから入れたことを表す Repo。
@@ -102,6 +105,10 @@ func Validate(m pvvcsdk.Manifest) error {
 	if !namePattern.MatchString(m.Name) {
 		return fmt.Errorf("invalid name %q (use lowercase letters, digits, and -)", m.Name)
 	}
+	// executable はインストール先のディレクトリの中のファイル名だけを許す（../ で外に出させない）。
+	if e := m.Executable; e != "" && (strings.ContainsAny(e, `/\`) || e == "." || e == "..") {
+		return fmt.Errorf("invalid executable %q (use a file name without directories)", e)
+	}
 	switch m.Kind {
 	case pvvcsdk.KindCommand:
 		if len(m.RequiredFields) > 0 {
@@ -146,8 +153,11 @@ func ReadManifest(dir string) (pvvcsdk.Manifest, error) {
 
 // Problem は読み込めなかった拡張機能と理由。呼び出し側が警告として出す。
 type Problem struct {
-	Path string
-	Err  error
+	// Name はディレクトリ名（マニフェストが読めなくても分かる名前）。
+	Name   string
+	Path   string
+	Source Source
+	Err    error
 }
 
 func (p Problem) Error() string { return fmt.Sprintf("extension %s: %v", p.Path, p.Err) }
@@ -172,7 +182,8 @@ func List() ([]Extension, []Problem, error) {
 		problems []Problem
 	)
 	for _, e := range entries {
-		if !e.IsDir() {
+		// "." で始まるのはインストール途中の作業用ディレクトリ。
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		dir := filepath.Join(root, e.Name())
@@ -184,7 +195,7 @@ func List() ([]Extension, []Problem, error) {
 			err = fmt.Errorf("manifest name %q does not match directory %q", m.Name, e.Name())
 		}
 		if err != nil {
-			problems = append(problems, Problem{Path: dir, Err: err})
+			problems = append(problems, Problem{Name: e.Name(), Path: dir, Source: readSource(dir), Err: err})
 			continue
 		}
 		out = append(out, Extension{Manifest: m, Path: dir, Source: readSource(dir)})
@@ -209,6 +220,15 @@ func Find(name string) (Extension, bool, error) {
 // InstallLocal は src ディレクトリ（マニフェストと実行ファイルを含む）からインストールする。
 // reserved は使えない名前（組み込みのコマンドや Sink）。force なら同名を上書きする。
 func InstallLocal(src string, reserved []string, force bool) (Extension, error) {
+	abs, err := filepath.Abs(src)
+	if err != nil {
+		abs = src
+	}
+	return install(src, Source{Repo: SourceLocal, Path: abs}, reserved, force)
+}
+
+// install は src（マニフェストと実行ファイルを並べたディレクトリ）からインストールし、source を記録する。
+func install(src string, source Source, reserved []string, force bool) (Extension, error) {
 	m, err := ReadManifest(src)
 	if err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
@@ -229,46 +249,81 @@ func InstallLocal(src string, reserved []string, force bool) (Extension, error) 
 		return Extension{}, err
 	}
 	dst := filepath.Join(root, m.Name)
-	if _, statErr := os.Stat(dst); statErr == nil {
-		if !force {
-			return Extension{}, fmt.Errorf("extension: %q is already installed (use --force to overwrite)", m.Name)
-		}
-		if err = os.RemoveAll(dst); err != nil {
-			return Extension{}, fmt.Errorf("extension: remove old %s: %w", dst, err)
-		}
+	if !force && Installed(m.Name) {
+		return Extension{}, fmt.Errorf("extension: %q is already installed (use --force to overwrite)", m.Name)
 	}
-	if err = os.MkdirAll(dst, 0o750); err != nil {
+	if err = os.MkdirAll(root, 0o750); err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
 	}
 
-	if err = copyFile(filepath.Join(src, pvvcsdk.ManifestFile), filepath.Join(dst, pvvcsdk.ManifestFile), 0o644); err != nil {
-		return Extension{}, err
-	}
-	if err = copyFile(exe, filepath.Join(dst, executableName(m)), 0o755); err != nil {
-		return Extension{}, err
-	}
-
-	abs, err := filepath.Abs(src)
+	// 作業用ディレクトリにそろえてから入れ替える。途中で失敗しても、元の拡張機能は残る。
+	// src がインストール済みのディレクトリ自身（--force での入れ直し）でも、先にコピーするので壊れない。
+	stage, err := os.MkdirTemp(root, "."+m.Name+"-")
 	if err != nil {
-		abs = src
-	}
-	source := Source{Repo: SourceLocal, Path: abs}
-	if err = writeSource(dst, source); err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+
+	if err = copyFile(filepath.Join(src, pvvcsdk.ManifestFile), filepath.Join(stage, pvvcsdk.ManifestFile), 0o644); err != nil {
+		return Extension{}, err
+	}
+	if err = copyFile(exe, filepath.Join(stage, executableName(m)), 0o755); err != nil {
+		return Extension{}, err
+	}
+	if err = writeSource(stage, source); err != nil {
+		return Extension{}, fmt.Errorf("extension: %w", err)
+	}
+	if err = replaceDir(stage, dst); err != nil {
+		return Extension{}, err
 	}
 	return Extension{Manifest: m, Path: dst, Source: source}, nil
 }
 
+// replaceDir は dst を stage で置き換える。dst があれば退避してから入れ替え、失敗したら戻す。
+func replaceDir(stage, dst string) error {
+	old := ""
+	if _, err := os.Stat(dst); err == nil {
+		old = stage + ".old"
+		if err := os.Rename(dst, old); err != nil {
+			return fmt.Errorf("extension: move old %s: %w", dst, err)
+		}
+	}
+	if err := os.Rename(stage, dst); err != nil {
+		if old != "" {
+			_ = os.Rename(old, dst)
+		}
+		return fmt.Errorf("extension: %w", err)
+	}
+	if old != "" {
+		_ = os.RemoveAll(old)
+	}
+	return nil
+}
+
+// Installed は name のディレクトリがあるか（マニフェストが壊れていても true）。
+func Installed(name string) bool {
+	if !namePattern.MatchString(name) {
+		return false
+	}
+	root, err := Dir()
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(root, name))
+	return err == nil && info.IsDir()
+}
+
 // Remove はインストール済みの拡張機能を消す。
+// マニフェストが壊れていても（今の pvvc に合わなくなっても）消せるよう、ディレクトリ名で引く。
 func Remove(name string) error {
-	ext, ok, err := Find(name)
+	if !Installed(name) {
+		return fmt.Errorf("extension: %q is not installed", name)
+	}
+	root, err := Dir()
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return fmt.Errorf("extension: %q is not installed", name)
-	}
-	return os.RemoveAll(ext.Path)
+	return os.RemoveAll(filepath.Join(root, name))
 }
 
 func copyFile(src, dst string, perm os.FileMode) error {

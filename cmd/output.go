@@ -38,6 +38,10 @@ func chromeOut() io.Writer {
 // --sink svg=- / html=- のときは成果物と混ざるので出さない。
 func printResult() bool { return !quiet && !stdoutTaken }
 
+// sinkFlagAnnotation はファイルの Sink のために作ったフラグに付ける目印。
+// --from など、名前が同じでも別物のフラグを Sink と取り違えないために使う。
+const sinkFlagAnnotation = "pvvc_sink"
+
 // fileFlagNoValue は --svg のように値なしで渡されたときに入る歩哨値。
 // pflag の NoOptDefVal に設定しているので、パスとしては扱わない。
 const fileFlagNoValue = "auto"
@@ -71,12 +75,15 @@ func addSinkFlags(cmd *cobra.Command) {
 			continue
 		}
 		// 拡張機能の名前が既存のフラグ（--from など）とぶつかったら、--sink でだけ使えるようにする。
-		if cmd.Flags().Lookup(spec.Name) != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "warning: --%s is already a flag of %q; use --sink %s instead\n", spec.Name, cmd.Name(), spec.Name)
+		// --from / --quiet などは PersistentFlags にあり、cmd.Flags() からは実行するまで見えない。
+		if flagTaken(cmd, spec.Name) {
+			warnFlagConflict(spec.Name)
 			continue
 		}
 		cmd.Flags().String(spec.Name, "", spec.Usage)
-		cmd.Flags().Lookup(spec.Name).NoOptDefVal = fileFlagNoValue
+		f := cmd.Flags().Lookup(spec.Name)
+		f.NoOptDefVal = fileFlagNoValue
+		f.Annotations = map[string][]string{sinkFlagAnnotation: {spec.Name}}
 	}
 
 	cmd.Flags().StringArrayVar(&rootOpts.sinks, "sink", nil,
@@ -94,6 +101,25 @@ func addSinkFlags(cmd *cobra.Command) {
 		}
 		return newUsageError(fmt.Errorf("unexpected argument %q", args[0]))
 	}
+}
+
+// warnedConflicts は警告済みの名前（コマンドの数だけ同じ警告を出さないため）。
+var warnedConflicts = map[string]bool{}
+
+func warnFlagConflict(name string) {
+	if warnedConflicts[name] {
+		return
+	}
+	warnedConflicts[name] = true
+	_, _ = fmt.Fprintf(os.Stderr, "warning: extension %q has the same name as the built-in --%s flag; use --sink %s instead\n", name, name, name)
+}
+
+// flagTaken は cmd にすでに name のフラグがあるか（自分の PersistentFlags と、親から継承するものも含む）。
+func flagTaken(cmd *cobra.Command, name string) bool {
+	return cmd.Flags().Lookup(name) != nil ||
+		cmd.PersistentFlags().Lookup(name) != nil ||
+		cmd.InheritedFlags().Lookup(name) != nil ||
+		name == "help"
 }
 
 // sinkSpecs は --sink / --notify / ファイルのフラグを `name[=arg]` の並びにまとめる。
@@ -116,8 +142,9 @@ func sinkSpecs(cmd *cobra.Command) ([]string, error) {
 		if spec.Kind != sink.KindFile {
 			continue
 		}
+		// 目印の無いフラグは、名前が同じだけの別物（--from など）。
 		f := flags.Lookup(spec.Name)
-		if f == nil || !f.Changed {
+		if f == nil || !f.Changed || f.Annotations[sinkFlagAnnotation] == nil {
 			continue
 		}
 		if v, _ := flags.GetString(spec.Name); v == fileFlagNoValue {
