@@ -107,7 +107,7 @@ func runWith(fn func(ctx context.Context) error) error {
 	resolvedVersion := gh.ResolvedVersion()
 	ctx := context.Background()
 	if !machineOutput {
-		ui.FprintLogo(chromeOut(), resolvedVersion)
+		ui.FprintLogo(chromeOut(), resolvedVersion, loadedExtensions)
 	}
 
 	configWarnings := config.Warnings(cfg)

@@ -21,7 +21,8 @@ const logoWidth = 38
 
 // FprintLogo はロゴを w に書く。
 // ロゴは左から ゴールド → ピンク → 青 のグラデーションで、その下に同じ色の流れ星が流れる。
-func FprintLogo(w io.Writer, version string) {
+// extensions は読み込んだ拡張機能の名前（起動時刻の横に数と名前を出す）。
+func FprintLogo(w io.Writer, version string, extensions []string) {
 	const (
 		description = "Page Views Vercel Cost"
 		tagline     = "Compare Vercel spend with GA4 traffic :P"
@@ -36,7 +37,15 @@ func FprintLogo(w io.Writer, version string) {
 	_, _ = fmt.Fprintf(w, " %s %s\n", Bold(Accent(description)), Muted(version))
 	_, _ = fmt.Fprintf(w, " %s\n", Muted(tagline))
 	_, _ = fmt.Fprintf(w, " %s\n\n", Muted(repoURL))
-	_, _ = fmt.Fprintf(w, " %s\n\n", Muted("started at "+time.Now().Format("2006-01-02 15:04:05 MST")))
+	meta := "started at " + time.Now().Format("2006-01-02 15:04:05 MST")
+	if n := len(extensions); n > 0 {
+		unit := "extensions"
+		if n == 1 {
+			unit = "extension"
+		}
+		meta += fmt.Sprintf(" · %d %s (%s)", n, unit, strings.Join(extensions, ", "))
+	}
+	_, _ = fmt.Fprintf(w, " %s\n\n", Muted(meta))
 }
 
 // brandAt はブランドのグラデーション（ゴールド → ピンク → 青）の t（0〜1）の位置の色。

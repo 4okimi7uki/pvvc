@@ -35,6 +35,9 @@ func (e extensionExitError) Error() string {
 	return fmt.Sprintf("extension exited with status %d", e.code)
 }
 
+// loadedExtensions は読み込めた拡張機能の名前（起動時のロゴの下に出す）。隠しコマンドは含めない。
+var loadedExtensions []string
+
 // loadExtensions はインストール済みの拡張機能を読み込み、コマンドと Sink に登録する。
 // 読み込めないものは警告を出して飛ばす（ほかの機能は使えるようにする）。
 func loadExtensions() {
@@ -58,10 +61,12 @@ func loadExtensions() {
 		}
 		if ext.Kind == pvvcsdk.KindCommand {
 			rootCmd.AddCommand(extensionCommand(ext, version))
+		} else if err := sink.RegisterExtension(ext, version); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "warning: %v\n", err)
 			continue
 		}
-		if err := sink.RegisterExtension(ext, version); err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+		if !ext.Hidden {
+			loadedExtensions = append(loadedExtensions, ext.Name)
 		}
 	}
 }
