@@ -51,3 +51,10 @@ func printError(w io.Writer, err error, machine bool) {
 	})
 	_, _ = fmt.Fprintln(w, string(b))
 }
+
+// writeJSON は v をインデント付きの JSON で書く。
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}

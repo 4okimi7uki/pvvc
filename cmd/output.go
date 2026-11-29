@@ -45,6 +45,15 @@ const fileFlagNoValue = "auto"
 // defaultNotify は値なしの --notify の通知先（v1 の --notify と同じ意味）。
 const defaultNotify = "slack"
 
+// sinkCommands は出力先のフラグを持つコマンド。フラグは Execute で拡張機能を読み込んでから付ける。
+var sinkCommands []*cobra.Command
+
+func setupSinkFlags() {
+	for _, cmd := range sinkCommands {
+		addSinkFlags(cmd)
+	}
+}
+
 // addSinkFlags は出力先のフラグ。
 //
 //   - --notify[=slack,mail]: 通知の Sink（値なしなら slack）
@@ -59,6 +68,11 @@ func addSinkFlags(cmd *cobra.Command) {
 
 	for _, spec := range sink.Specs() {
 		if spec.Kind != sink.KindFile {
+			continue
+		}
+		// 拡張機能の名前が既存のフラグ（--from など）とぶつかったら、--sink でだけ使えるようにする。
+		if cmd.Flags().Lookup(spec.Name) != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "warning: --%s is already a flag of %q; use --sink %s instead\n", spec.Name, cmd.Name(), spec.Name)
 			continue
 		}
 		cmd.Flags().String(spec.Name, "", spec.Usage)

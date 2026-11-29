@@ -12,6 +12,7 @@ import (
 
 	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
 	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
 )
 
 func sample(t *testing.T, names ...string) *metrics.Dataset {
@@ -153,5 +154,32 @@ func TestWriteAnalysis(t *testing.T) {
 	}
 	if back.Analysis != a || len(back.Data.Days) != 2 || len(back.Data.Fields) != 2 {
 		t.Errorf("中身が期待と違う: %+v", back)
+	}
+}
+
+// 本体が書いた SinkInput を SDK でそのまま読めること（形式のずれを検出する）。
+func TestWriteSinkInputRoundTrip(t *testing.T) {
+	var buf bytes.Buffer
+	a := &Analysis{LLM: "claude", Model: "m", Body: "b"}
+	if err := WriteSinkInput(&buf, pvvcsdk.Protocol, "mail", "ops@example.com", a, sample(t, "date", "cost_usd", "top_pages")); err != nil {
+		t.Fatal(err)
+	}
+	in, err := pvvcsdk.ReadSinkInput(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Sink.Name != "mail" || in.Sink.Arg != "ops@example.com" || in.Analysis == nil || in.Analysis.Model != "m" {
+		t.Errorf("sink / analysis が読めない: %+v", in)
+	}
+	var (
+		cost  json.Number
+		pages []pvvcsdk.TopPage
+	)
+	day := in.Data.Days[0]
+	if err := day.Decode("cost_usd", &cost); err != nil || cost.String() != "312.9699" {
+		t.Errorf("cost_usd = %v, %v", cost, err)
+	}
+	if err := day.Decode("top_pages", &pages); err != nil || len(pages) != 1 || pages[0].Path != "/a,b" {
+		t.Errorf("top_pages = %+v, %v", pages, err)
 	}
 }
