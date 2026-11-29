@@ -19,6 +19,7 @@ pvvc/
 │   ├── extension.go      # pvvc extension（install / list / upgrade / remove）と拡張コマンドの実行
 │   ├── output.go         # 出力先フラグ（--notify / --svg / --html / --sink）の組み立て
 │   ├── errors.go         # 終了コードと JSON のエラー出力
+│   ├── config.go         # pvvc config（status / set / unset / migrate）
 │   └── init.go           # pvvc init
 ├── internal/
 │   ├── metrics/          # field レジストリ・Fetcher・Dataset（コア）
@@ -26,7 +27,7 @@ pvvc/
 │   ├── sink/             # 出力先のレジストリ（slack / svg / html / 拡張機能）
 │   ├── extension/        # 拡張機能の読み込み・インストール（ローカル / GitHub リリース）
 │   ├── app/              # コマンドのオーケストレーション・pvvc init のフォーム
-│   ├── config/           # 設定の読み込み・必須項目のチェック
+│   ├── config/           # 設定の読み込み（環境変数 / キーチェーン / config.toml）・移行
 │   ├── datasource/
 │   │   ├── ga4/          # GA4 Data API クライアント
 │   │   ├── vercel/       # Vercel Billing API クライアント
@@ -148,11 +149,14 @@ claude-sonnet-4-6
 
 設定値の優先度は以下の通りです（高い順）:
 
-1. 環境変数
-2. `.env` ファイル（godotenv）
+1. 環境変数（`.env` ファイルを godotenv で読み込む）
+2. OS のキーチェーン（zalando/go-keyring）/ GA4 のサービスアカウントの JSON ファイル
 3. `~/.config/pvvc/config.toml`
 
-`config.Require()` は、実際に呼ぶ API に必要な設定だけをチェックします。
+- `keys.go` — 設定項目のレジストリ（名前・環境変数・保存先）。`pvvc config` の補完や status はここから作る
+- `resolve.go` — 値と出どころの解決。`LoadSecrets()` は `get` / `report` / `analyze` の実行前に、キーチェーンにあるシークレットを viper に入れる（環境変数があるものはキーチェーンを読まない）
+- `ops.go` — `pvvc config set / unset / migrate` の処理
+- `config.Require()` は、実際に呼ぶ API に必要な設定だけをチェックします
 
 Vercel のプロジェクト ID は `GetProjectIDs()` で解決されます。  
 `PROJECT_IDS`（カンマ区切り）→ `PROJECT_ID`（単一）の順で参照し、どちらも未設定の場合は `nil` を返します。  
