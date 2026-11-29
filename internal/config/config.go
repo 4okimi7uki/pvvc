@@ -2,8 +2,6 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -14,34 +12,25 @@ import (
 
 // NOTE: priority
 // 1. 環境変数 / `.env`
-// 2. ~/.config/pvvc/config.toml
+// 2. OS のキーチェーン / GA4 の JSON ファイル（シークレットのみ。LoadSecrets で入れる）
+// 3. ~/.config/pvvc/config.toml
 
 func New() *viper.Viper {
 	_ = godotenv.Load()
 
 	v := viper.New()
 
-	if home, err := os.UserHomeDir(); err == nil {
-		v.SetConfigFile(filepath.Join(home, ".config", "pvvc", "config.toml"))
+	if path, err := FilePath(); err == nil {
+		v.SetConfigFile(path)
 		v.SetConfigType("toml")
 		_ = v.ReadInConfig()
 	}
 
 	v.AutomaticEnv()
 
-	_ = v.BindEnv("vercel.token", "VERCEL_TOKEN")
-	_ = v.BindEnv("vercel.team_id", "TEAM_ID")
-	_ = v.BindEnv("vercel.project_id", "PROJECT_ID")
-	_ = v.BindEnv("vercel.project_ids", "PROJECT_IDS")
-	_ = v.BindEnv("vercel.project_url", "VERCEL_PROJECT_URL")
-	_ = v.BindEnv("ga4.property_id", "PROPERTY_ID")
-	_ = v.BindEnv("ga4.credential", "GOOGLE_ANALYTICS_CREDENTIAL")
-	_ = v.BindEnv("ai.gemini_key", "GEMINI_API_KEY")
-	_ = v.BindEnv("ai.claude_key", "CLAUDE_API_KEY")
-	_ = v.BindEnv("slack.webhook_url", "SLACK_WEBHOOK_URL")
-	_ = v.BindEnv("service.name", "TARGET_WEBSITE_NAME")
-	_ = v.BindEnv("service.url", "BASE_URL")
-	_ = v.BindEnv("service.chart_url", "CHART_URL")
+	for _, k := range Keys {
+		_ = v.BindEnv(k.Name, k.Env)
+	}
 
 	return v
 }

@@ -40,6 +40,10 @@ var rootCmd = &cobra.Command{
 		if rootOpts.from.After(rootOpts.to) {
 			return newUsageError(fmt.Errorf("--from must not be after --to"))
 		}
+		// get --schema はデータを取らないのでシークレットは要らない。
+		if cmd.Annotations[needsSecretsAnnotation] != "" && !getOpts.schema {
+			loadSecrets()
+		}
 
 		return nil
 	},
@@ -82,6 +86,13 @@ func Execute() {
 }
 
 func init() {
+	for _, c := range []*cobra.Command{getCmd, reportCmd, analyzeCmd} {
+		if c.Annotations == nil {
+			c.Annotations = map[string]string{}
+		}
+		c.Annotations[needsSecretsAnnotation] = "true"
+	}
+
 	rootCmd.Flags().BoolVarP(&showVersion, "version", "v", false, "print version information")
 	// エラー表示は Execute で一括して行う（JSON 化のため）。
 	rootCmd.SilenceErrors = true

@@ -87,11 +87,25 @@ chmod +x /usr/local/bin/pvvc
 ### 推奨: pvvc init
 
 インタラクティブな初期設定コマンドで、認証情報を対話形式で入力できます。
-設定は `~/.config/pvvc/config.toml` に保存されます。
+シークレット（トークン・API キー・Webhook URL）は **OS のキーチェーン** に、
+GA4 のサービスアカウントは `~/.config/pvvc/ga4-credential.json`（0600）に、
+それ以外は `~/.config/pvvc/config.toml` に保存されます。
 
 ```bash
 pvvc init
+pvvc config status        # どこから読んでいるかを確認（シークレットの値は出さない）
 ```
+
+1 項目ずつ設定する場合は `pvvc config set` を使います。シークレットは標準入力で渡します。
+
+```bash
+pvvc config set service.name "My Site"
+pvvc config set ga4.credential < service-account.json
+printf %s "$VERCEL_TOKEN" | pvvc config set vercel.token
+```
+
+> **v1 から移行する場合:** `pvvc config migrate` で、`config.toml` に平文で書かれたシークレットをキーチェーンに移せます。
+> 詳しくは [docs/migration-v2.md](docs/migration-v2.md) を参照してください。
 
 ### 手動設定: 環境変数 / .env
 
@@ -124,7 +138,9 @@ TARGET_WEBSITE_NAME=<Website Name>
 BASE_URL=<https://www.example.com>
 ```
 
-> **設定の優先度:** 環境変数 / `.env` > `~/.config/pvvc/config.toml`
+> **設定の優先度:** 環境変数 / `.env` > OS のキーチェーン > `~/.config/pvvc/config.toml`
+>
+> CI などキーチェーンの無い環境では、環境変数で渡してください。
 
 設定項目の詳細は [docs/configuration.md](docs/configuration.md) を参照してください。
 
@@ -255,6 +271,7 @@ pvvc extension remove echo
 | `pvvc get`              | 日別のメトリクスを JSON / CSV などで出力        |
 | `pvvc analyze`          | AI によるトラフィック・コスト分析を実行         |
 | `pvvc extension` (`ext`) | 拡張機能のインストール・一覧・更新・削除       |
+| `pvvc config`           | 設定の確認・保存・削除・v1 からの移行           |
 
 ## Flags
 
