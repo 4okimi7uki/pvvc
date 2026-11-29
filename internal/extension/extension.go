@@ -43,6 +43,8 @@ type Source struct {
 	Repo string `json:"repo"`
 	// Path はローカルから入れたときの元のディレクトリ。
 	Path string `json:"path,omitempty"`
+	// Tag は GitHub から入れたときのリリースのタグ。
+	Tag string `json:"tag,omitempty"`
 }
 
 // SourceLocal はローカルのディレクトリから入れたことを表す Repo。
@@ -209,6 +211,15 @@ func Find(name string) (Extension, bool, error) {
 // InstallLocal は src ディレクトリ（マニフェストと実行ファイルを含む）からインストールする。
 // reserved は使えない名前（組み込みのコマンドや Sink）。force なら同名を上書きする。
 func InstallLocal(src string, reserved []string, force bool) (Extension, error) {
+	abs, err := filepath.Abs(src)
+	if err != nil {
+		abs = src
+	}
+	return install(src, Source{Repo: SourceLocal, Path: abs}, reserved, force)
+}
+
+// install は src（マニフェストと実行ファイルを並べたディレクトリ）からインストールし、source を記録する。
+func install(src string, source Source, reserved []string, force bool) (Extension, error) {
 	m, err := ReadManifest(src)
 	if err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
@@ -248,11 +259,6 @@ func InstallLocal(src string, reserved []string, force bool) (Extension, error) 
 		return Extension{}, err
 	}
 
-	abs, err := filepath.Abs(src)
-	if err != nil {
-		abs = src
-	}
-	source := Source{Repo: SourceLocal, Path: abs}
 	if err = writeSource(dst, source); err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
 	}
