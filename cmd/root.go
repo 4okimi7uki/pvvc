@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -56,11 +57,28 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		// stderr が端末でなければ呼び出し元はプログラムとみなし、JSON で返す。
-		printError(os.Stderr, err, !ui.IsTerminal(os.Stderr))
-		os.Exit(exitCode(err))
+	// 拡張機能を読み込んでから、出力先のフラグや help を組み立てる。
+	// 拡張機能の Sink にもフラグ（--notify の候補 / --<name>）を生やすため、この順番は崩せない。
+	loadExtensions()
+	setupSinkFlags()
+	getCmd.Long = getLong()
+
+	err := runPathExtension(os.Args[1:])
+	if errors.Is(err, errNoPathExtension) {
+		err = rootCmd.Execute()
 	}
+	if err == nil {
+		return
+	}
+
+	// 拡張機能が自分で失敗を表示しているので、終了コードだけ引き継ぐ。
+	var extErr extensionExitError
+	if errors.As(err, &extErr) {
+		os.Exit(extErr.code)
+	}
+	// stderr が端末でなければ呼び出し元はプログラムとみなし、JSON で返す。
+	printError(os.Stderr, err, !ui.IsTerminal(os.Stderr))
+	os.Exit(exitCode(err))
 }
 
 func init() {
@@ -107,7 +125,7 @@ func addCommonFlags(cmd *cobra.Command) {
 	cmd.PersistentFlags().BoolVar(&raw, "raw", false, "print raw API responses from GA4 and Vercel")
 	_ = cmd.PersistentFlags().MarkHidden("raw")
 	cmd.PersistentFlags().Int64Var(&rootOpts.topPagesLimit, "top-pages", 20, "access top pages limit")
-	addSinkFlags(cmd)
+	sinkCommands = append(sinkCommands, cmd)
 	addPeriodFlags(cmd)
 }
 

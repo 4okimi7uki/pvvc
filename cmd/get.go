@@ -27,7 +27,7 @@ var getCmd = &cobra.Command{
 	Use:          "get",
 	SilenceUsage: true,
 	Short:        "Print daily metrics as structured data",
-	// Long は init で field 定義から組み立てる（一覧を手書きすると定義とずれるため）。
+	// Long は Execute で field / Sink の定義から組み立てる（一覧を手書きすると定義とずれるため）。
 	Example: `  pvvc get --fields date,pv,cost_per_pv_jpy
   pvvc get --fields date,top_pages --top-pages 5 --format ndjson
   pvvc get --from 2026-11-28 --to 2026-11-28 --fields date,cost_by_service
@@ -155,7 +155,6 @@ func formatUsage() string {
 }
 
 func init() {
-	getCmd.Long = getLong()
 	rootCmd.AddCommand(getCmd)
 	getCmd.Flags().StringSliceVar(&getOpts.fields, "fields", nil, `comma-separated fields to print (see "pvvc fields")`)
 	getCmd.Flags().StringVar(&getOpts.format, "format", "", formatUsage())
@@ -165,6 +164,6 @@ func init() {
 	getCmd.Flags().BoolVar(&raw, "raw", false, "print raw API responses from GA4 and Vercel to stderr")
 	_ = getCmd.Flags().MarkHidden("raw")
 	getCmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "do not print the data to stdout (sinks still run)")
-	addSinkFlags(getCmd)
+	sinkCommands = append(sinkCommands, getCmd)
 	addPeriodFlags(getCmd)
 }

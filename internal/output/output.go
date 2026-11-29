@@ -217,6 +217,21 @@ func WriteAnalysis(w io.Writer, a Analysis, ds *metrics.Dataset) error {
 	}{a, newDatasetJSON(ds)})
 }
 
+// WriteSinkInput は外部の Sink に標準入力で渡す JSON を書く（形式は pvvcsdk.SinkInput）。
+// a が nil なら analysis は null。data の列は ds.Fields。
+func WriteSinkInput(w io.Writer, protocol int, name, arg string, a *Analysis, ds *metrics.Dataset) error {
+	type sinkRef struct {
+		Name string `json:"name"`
+		Arg  string `json:"arg"`
+	}
+	return json.NewEncoder(w).Encode(struct {
+		Protocol int         `json:"protocol"`
+		Sink     sinkRef     `json:"sink"`
+		Analysis *Analysis   `json:"analysis"`
+		Data     datasetJSON `json:"data"`
+	}{protocol, sinkRef{name, arg}, a, newDatasetJSON(ds)})
+}
+
 // csvCell は CSV の 1 セル。配列の列は JSON 文字列として埋め込む。
 func csvCell(v any) (string, error) {
 	switch v := v.(type) {

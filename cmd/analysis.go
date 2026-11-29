@@ -96,7 +96,7 @@ prepares the data, and sends it to an AI model for deeper interpretation and sum
 
 			return sink.RunAll(ctx, sinks, sink.Input{
 				Dataset:  ds,
-				Analysis: sink.Analysis{Body: result.Body, LLM: analyzeOpts.llm},
+				Analysis: sink.Analysis{Body: result.Body, LLM: analyzeOpts.llm, Model: result.Model},
 				Stdout:   os.Stdout,
 				Status:   chromeOut(),
 			})
