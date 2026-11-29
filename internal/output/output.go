@@ -21,9 +21,14 @@ const (
 	FormatJSON   Format = "json"
 	FormatNDJSON Format = "ndjson"
 	FormatCSV    Format = "csv"
+	// FormatReport は人間向けの詳細レポート（v1 の pvvc report 相当）。全 field を必要とする。
+	FormatReport Format = "report"
 )
 
-var formats = []Format{FormatTable, FormatJSON, FormatNDJSON, FormatCSV}
+var formats = []Format{FormatTable, FormatJSON, FormatNDJSON, FormatCSV, FormatReport}
+
+// Formats は使えるフォーマットの一覧。
+func Formats() []Format { return append([]Format(nil), formats...) }
 
 // ParseFormat は --format の値を解釈する。空なら fallback。
 func ParseFormat(s string, fallback Format) (Format, error) {
@@ -141,6 +146,10 @@ func WriteDataset(w io.Writer, format Format, ds *metrics.Dataset) error {
 
 	case FormatTable:
 		report.WriteTableFn(w, tableRows(ds), report.StrLen)
+		return nil
+
+	case FormatReport:
+		report.FprintSomeDayReports(w, ds, "", "")
 		return nil
 	}
 	return fmt.Errorf("unsupported format: %s", format)

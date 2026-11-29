@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/4okimi7uki/pvvc/internal/ai/gemini"
 	"github.com/4okimi7uki/pvvc/internal/app"
 	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/internal/sink"
 )
 
 type analyzeFlags struct {
@@ -26,15 +28,20 @@ var analyzeCmd = &cobra.Command{
 	Short:        "Analyze traffic and cost with AI",
 	Long:         "Analyze traffic and hosting cost with AI. This command fetches GA4 pageviews, Vercel costs, and FX rates, prepares the data, and sends it to an AI model for deeper interpretation and summary.",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// 設定不足や標準出力の取り合いは、ロゴを出す前・API を叩く前に止める。
+		sinks, err := parseSinks()
+		if err != nil {
+			return err
+		}
+
 		return runWith(func(ctx context.Context) error {
 			serviceName := cfg.GetString("service.name")
 
-			// build report
+			// AI のプロンプトと詳細レポートは全 field を使うので、Sink の分を足す必要はない。
 			ds, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit, nil)
 			if err != nil {
 				return err
 			}
-			rep, topPages := ds.Days, ds.Latest().TopPages
 
 			// ai analyze
 			var analyzer ai.Analyzer
@@ -52,31 +59,24 @@ var analyzeCmd = &cobra.Command{
 					return fmt.Errorf("no AI key configured")
 				}
 			default:
-				return fmt.Errorf("unknown LLM: %s", analyzeOpts.llm)
+				return newUsageError(fmt.Errorf("unknown LLM: %s", analyzeOpts.llm))
 			}
 
-			analysisResult, err := app.RunAnalysis(analyzer, ctx, rep)
+			analysisResult, err := app.RunAnalysis(analyzer, ctx, ds.Days)
 			if err != nil {
 				return err
 			}
 
 			if printResult() {
-				report.PrintSomeDayReports(rootOpts.from, rootOpts.to, rep, analysisResult, analyzeOpts.llm, topPages, rootOpts.topPagesLimit)
+				report.FprintSomeDayReports(os.Stdout, ds, analysisResult, analyzeOpts.llm)
 			}
 
-			if err := notifySlack(ctx, rep, topPages, analysisResult, analyzeOpts.llm); err != nil {
-				return err
-			}
-
-			if err := writeChart(rep); err != nil {
-				return err
-			}
-
-			if err := writeChartPage(rep); err != nil {
-				return err
-			}
-
-			return nil
+			return sink.RunAll(ctx, sinks, sink.Input{
+				Dataset:  ds,
+				Analysis: sink.Analysis{Body: analysisResult, LLM: analyzeOpts.llm},
+				Stdout:   os.Stdout,
+				Status:   chromeOut(),
+			})
 		})
 	},
 }

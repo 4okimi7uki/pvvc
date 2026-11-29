@@ -29,6 +29,8 @@ type Dataset struct {
 	To     time.Time
 	Fields []Field
 	Days   []Day
+	// TopPagesLimit は top_pages の取得件数。Slack などの見出しに使う。
+	TopPagesLimit int64
 }
 
 // Latest は期間の最終日。Days が空ならゼロ値。

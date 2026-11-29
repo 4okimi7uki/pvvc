@@ -185,7 +185,7 @@ func (f *Fetcher) Fetch(ctx context.Context, req Request, addDone func(string)) 
 		return nil, err
 	}
 
-	ds := &Dataset{From: req.From, To: req.To, Fields: req.Fields}
+	ds := &Dataset{From: req.From, To: req.To, Fields: req.Fields, TopPagesLimit: req.TopPagesLimit}
 	for d := req.From; !d.After(req.To); d = d.AddDate(0, 0, 1) {
 		key := d.Format("20060102")
 		var (
