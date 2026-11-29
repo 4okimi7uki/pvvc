@@ -11,6 +11,7 @@ import (
 
 	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
 	"github.com/4okimi7uki/pvvc/internal/httpclient"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 	rep "github.com/4okimi7uki/pvvc/internal/report"
 	"github.com/4okimi7uki/pvvc/internal/retry"
 )
@@ -38,10 +39,10 @@ func New(webhookURL, serviceName, vercelProjectURL, serviceURL, chartURL string)
 	}, nil
 }
 
-func (c *Client) Send(ctx context.Context, aiBody string, end time.Time, report []rep.DailyReport, llm string, topPages []ga4.PagePathRank, topPageLimit int64) error {
+func (c *Client) Send(ctx context.Context, aiBody string, end time.Time, report []metrics.Day, llm string, topPages []ga4.PagePathRank, topPageLimit int64) error {
 	var (
 		summary           = rep.LatestDaySummary(report)
-		costByService     = rep.LatestServiceCosts(end, report)
+		costByService     = rep.LatestServiceCosts(report)
 		_, _, metricsRows = rep.Metrics(report)
 		topPath           = rep.FormatTopPage(topPages)
 	)

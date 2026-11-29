@@ -10,7 +10,7 @@ import (
 
 	"github.com/4okimi7uki/pvvc/internal/ai"
 	"github.com/4okimi7uki/pvvc/internal/httpclient"
-	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/retry"
 )
 
@@ -24,7 +24,7 @@ func New(apiKey, serviceName string, promptPath string) *Client {
 	return &Client{apiKey: apiKey, serviceName: serviceName, promptPath: promptPath}
 }
 
-func (c *Client) Analyze(ctx context.Context, reports []report.DailyReport, update func(string)) (string, error) {
+func (c *Client) Analyze(ctx context.Context, reports []metrics.Day, update func(string)) (string, error) {
 	client := anthropic.NewClient(
 		option.WithHTTPClient(httpclient.New()),
 		option.WithAPIKey(c.apiKey),

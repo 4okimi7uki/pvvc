@@ -10,6 +10,7 @@ import (
 
 	"github.com/4okimi7uki/pvvc/internal/chart"
 	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/report"
 	"github.com/4okimi7uki/pvvc/internal/slack"
 )
@@ -97,7 +98,7 @@ func resolveHTMLPath(p string, from, to time.Time, isIndex bool) string {
 
 // writeChart は --svg が指定されていればチャートを書き出す。
 // 未指定なら何もしない。
-func writeChart(reports []report.DailyReport) error {
+func writeChart(reports []metrics.Day) error {
 	if !svgRequested() {
 		return nil
 	}
@@ -124,7 +125,7 @@ func writeChart(reports []report.DailyReport) error {
 
 // writeChartPage は --html が指定されていれば、チャートを直接埋め込んだ
 // 単体 HTML を書き出す。未指定なら何もしない。
-func writeChartPage(reports []report.DailyReport) error {
+func writeChartPage(reports []metrics.Day) error {
 	if !htmlRequested() {
 		return nil
 	}
@@ -196,7 +197,7 @@ func writeOut(label, path string, render func(io.Writer) error) error {
 
 // notifySlack は --notify が指定されていれば Slack にレポートを送る。
 // 未指定なら何もしない。aiBody / llm は AI 分析を伴わない report コマンドでは空。
-func notifySlack(ctx context.Context, rep []report.DailyReport, topPages []ga4.PagePathRank, aiBody, llm string) error {
+func notifySlack(ctx context.Context, rep []metrics.Day, topPages []ga4.PagePathRank, aiBody, llm string) error {
 	if !rootOpts.notify {
 		return nil
 	}

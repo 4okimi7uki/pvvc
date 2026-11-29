@@ -3,9 +3,9 @@ package ai
 import (
 	"context"
 
-	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 )
 
 type Analyzer interface {
-	Analyze(ctx context.Context, req []report.DailyReport, update func(string)) (string, error)
+	Analyze(ctx context.Context, req []metrics.Day, update func(string)) (string, error)
 }

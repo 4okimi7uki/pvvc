@@ -16,10 +16,11 @@ var reportCmd = &cobra.Command{
 	Long:         "Fetch GA4 pageviews, Vercel costs, and FX rates, then print a traffic-and-cost report to the terminal.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runWith(func(ctx context.Context) error {
-			rep, topPages, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit)
+			ds, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit, nil)
 			if err != nil {
 				return err
 			}
+			rep, topPages := ds.Days, ds.Latest().TopPages
 
 			if printResult() {
 				report.PrintSomeDayReports(rootOpts.from, rootOpts.to, rep, "", "", topPages, rootOpts.topPagesLimit)

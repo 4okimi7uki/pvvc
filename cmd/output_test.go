@@ -9,6 +9,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/report"
 )
 
@@ -232,14 +233,14 @@ func TestWriteChartCreatesNestedDir(t *testing.T) {
 }
 
 // sampleReports は n 日分のダミーレポート。APIは叩かない。
-func sampleReports(n int) []report.DailyReport {
+func sampleReports(n int) []metrics.Day {
 	base := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
-	out := make([]report.DailyReport, 0, n)
+	out := make([]metrics.Day, 0, n)
 	for i := range n {
-		out = append(out, report.DailyReport{
-			Date:      base.AddDate(0, 0, i),
-			PV:        decimal.NewFromInt(int64(700_000 + i*10_000)),
-			TotalCost: decimal.NewFromFloat(120 + float64(i)*3.5),
+		out = append(out, metrics.Day{
+			Date:    base.AddDate(0, 0, i),
+			PV:      decimal.NewFromInt(int64(700_000 + i*10_000)),
+			CostUSD: decimal.NewFromFloat(120 + float64(i)*3.5),
 		})
 	}
 	return out

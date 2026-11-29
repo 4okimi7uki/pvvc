@@ -46,22 +46,19 @@ func New() *viper.Viper {
 	return v
 }
 
-// Validate checks that required credentials are set.
-// Returns an error with a suggestion to run `pvvc init` if any are missing.
-func Validate(v *viper.Viper) error {
-	required := []struct {
-		key  string
-		name string
-	}{
-		{"vercel.token", "Vercel token"},
-		{"ga4.property_id", "GA4 property ID"},
-		{"ga4.credential", "GA4 credential"},
-	}
+// Requirement は Require で存在を確認する設定キー。Name はエラー表示用。
+type Requirement struct {
+	Key  string
+	Name string
+}
 
+// Require checks that the given config keys are set.
+// Returns an error with a suggestion to run `pvvc init` if any are missing.
+func Require(v *viper.Viper, required ...Requirement) error {
 	var missing []string
 	for _, r := range required {
-		if v.GetString(r.key) == "" {
-			missing = append(missing, r.name)
+		if v.GetString(r.Key) == "" {
+			missing = append(missing, r.Name)
 		}
 	}
 

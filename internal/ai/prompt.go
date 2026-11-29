@@ -15,7 +15,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
-	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 )
 
 // vercelBillingCutoffUTCHour はVercelの課金データが確定するUTC時刻です。
@@ -33,7 +33,7 @@ var newsURLList = []string{
 	"https://www.alba.co.jp/",
 }
 
-func detectAnomaly(reports []report.DailyReport) bool {
+func detectAnomaly(reports []metrics.Day) bool {
 	if len(reports) < 2 {
 		return false
 	}
@@ -41,10 +41,10 @@ func detectAnomaly(reports []report.DailyReport) bool {
 	var anomalyCriteria = decimal.NewFromFloat(float64(1.3))
 	latest := reports[len(reports)-1]
 	prev := reports[len(reports)-2]
-	if prev.TotalCost.Sign() == 0 {
+	if prev.CostUSD.Sign() == 0 {
 		return false
 	}
-	return latest.TotalCost.Div(prev.TotalCost).GreaterThanOrEqual(anomalyCriteria)
+	return latest.CostUSD.Div(prev.CostUSD).GreaterThanOrEqual(anomalyCriteria)
 }
 
 const rowFmt = "%-7s  %-12s  %-12s  %-14s  %-12s  %s"
@@ -52,26 +52,25 @@ const serviceRowFmt = "%-40s %s"
 
 var weekdaysJa = [...]string{"日", "月", "火", "水", "木", "金", "土"}
 
-func BuildPromptData(reports []report.DailyReport, serviceName string) PromptData {
+func BuildPromptData(reports []metrics.Day, serviceName string) PromptData {
 	rows := make([]ReportRow, len(reports))
 	var serviceTableRows []ReportRow
 	serviceTableHeader := fmt.Sprintf(serviceRowFmt, "SERVICE NAME", "BILLED COST")
 	for i, r := range reports {
 		date := r.Date.Format("01/02") + fmt.Sprintf("(%s)", weekdaysJa[r.Date.Weekday()])
 		pv := decimalfmt.DecimalCommaf(r.PV, 0)
-		cost := "$" + decimalfmt.DecimalCommaf(r.TotalCost, 2)
-		costJPY := "¥" + decimalfmt.DecimalCommaf(r.TotalCostJPY, 0)
-		costPerPV := "¥" + decimalfmt.DecimalCommaf(r.CostJPYPerPV, 4)
-		rate := decimalfmt.DecimalCommaf(r.Rate, 2)
+		cost := "$" + decimalfmt.DecimalCommaf(r.CostUSD, 2)
+		costJPY := "¥" + decimalfmt.DecimalCommaf(r.CostJPY, 0)
+		costPerPV := "¥" + decimalfmt.DecimalCommaf(r.CostPerPVJPY, 4)
+		rate := decimalfmt.DecimalCommaf(r.USDJPY, 2)
 
 		rows[i] = ReportRow{
 			Line: fmt.Sprintf(rowFmt, date, pv, cost, costJPY, costPerPV, rate),
 		}
 
-		dateKey := r.Date.Format("20060102")
 		serviceTableRows = append(serviceTableRows, ReportRow{Line: "---\n" + date + "\n"})
 		serviceTableRows = append(serviceTableRows, ReportRow{Line: serviceTableHeader})
-		for _, l := range r.CostByServices[dateKey] {
+		for _, l := range r.CostByService {
 			serviceTableRows = append(serviceTableRows,
 				ReportRow{Line: fmt.Sprintf(serviceRowFmt, l.ServiceName, "$"+decimalfmt.DecimalCommaf(l.EffectiveCost, 4))})
 		}

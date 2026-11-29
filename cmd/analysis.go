@@ -30,10 +30,11 @@ var analyzeCmd = &cobra.Command{
 			serviceName := cfg.GetString("service.name")
 
 			// build report
-			rep, topPages, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit)
+			ds, err := app.RunMain(cfg, ctx, rootOpts.from, rootOpts.to, raw, rootOpts.topPagesLimit, nil)
 			if err != nil {
 				return err
 			}
+			rep, topPages := ds.Days, ds.Latest().TopPages
 
 			// ai analyze
 			var analyzer ai.Analyzer

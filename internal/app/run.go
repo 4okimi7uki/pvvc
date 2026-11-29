@@ -8,84 +8,63 @@ import (
 	"os"
 	"time"
 
-	"cloud.google.com/go/auth/credentials"
 	"github.com/spf13/viper"
-	analyticsdata "google.golang.org/api/analyticsdata/v1beta"
 
 	"github.com/4okimi7uki/pvvc/internal/ai"
-	"github.com/4okimi7uki/pvvc/internal/config"
 	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
 	"github.com/4okimi7uki/pvvc/internal/datasource/vercel"
-	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/ui"
 )
 
-func RunMain(v *viper.Viper, ctx context.Context, start, end time.Time, raw bool, topPagesLimit int64) ([]report.DailyReport, []ga4.PagePathRank, error) {
-	if err := config.Validate(v); err != nil {
-		return nil, nil, err
+// RunMain は期間ぶんの Dataset を取得する。
+// fields が空なら全 field を取得する。要求された field に不要な API は叩かない。
+func RunMain(v *viper.Viper, ctx context.Context, start, end time.Time, raw bool, topPagesLimit int64, fields []metrics.Field) (*metrics.Dataset, error) {
+	if len(fields) == 0 {
+		fields = metrics.All()
 	}
 
-	propertyID := v.GetString("ga4.property_id")
-	jsonStr := v.GetString("ga4.credential")
-
-	creds, err := credentials.DetectDefault(&credentials.DetectOptions{
-		CredentialsJSON: []byte(jsonStr),
-		Scopes:          []string{analyticsdata.AnalyticsReadonlyScope},
-	})
-	if err != nil {
-		return []report.DailyReport{}, []ga4.PagePathRank{}, fmt.Errorf("load ga4 credentials: %w", err)
-	}
-
-	ga4Client, err := ga4.New(ctx, propertyID, creds)
-	if err != nil {
-		return []report.DailyReport{}, []ga4.PagePathRank{}, err
-	}
-	ga4Client.Raw = raw
-
-	vercelClient, err := vercel.New(
-		v.GetString("vercel.token"),
-		v.GetString("vercel.team_id"),
-	)
-	if err != nil {
-		return []report.DailyReport{}, []ga4.PagePathRank{}, fmt.Errorf("failed to create vercel client: %w", err)
-	}
-	vercelClient.Raw = raw
-
-	var (
-		reports  []report.DailyReport
-		topPages []ga4.PagePathRank
-	)
-	err = ui.WithSpinner("Fetching...", func(update func(string), addDone func(string)) error {
-		reports, topPages, err = report.FetchDailyReport(v, ctx, ga4Client, vercelClient, start, end, addDone, topPagesLimit)
+	fetcher := metrics.NewFetcher(v, raw)
+	var ds *metrics.Dataset
+	err := ui.WithSpinner("Fetching...", func(update func(string), addDone func(string)) error {
+		var err error
+		ds, err = fetcher.Fetch(ctx, metrics.Request{
+			From:          start,
+			To:            end,
+			Fields:        fields,
+			TopPagesLimit: topPagesLimit,
+		}, addDone)
 		return err
 	})
 	if err != nil {
-		return []report.DailyReport{}, []ga4.PagePathRank{}, err
+		return nil, err
 	}
 
 	if raw {
-		printRawResponses(ga4Client, vercelClient)
+		printRawResponses(fetcher.GA4, fetcher.Vercel)
 	}
 
-	return reports, topPages, nil
+	return ds, nil
 }
 
 // printRawResponses は --raw のデバッグ用ダンプ。
 // 標準出力は --svg=- で SVG 本体が流れる経路なので、こちらは stderr に出す。
 func printRawResponses(ga4Client *ga4.Client, vercelClient *vercel.Client) {
-	for i, page := range ga4Client.RawPages {
-		var buf bytes.Buffer
-		if err := json.Indent(&buf, page, "", "  "); err == nil {
-			fmt.Fprintf(os.Stderr, "\n=== GA4 Raw Response (page %d) ===\n%s\n", i+1, buf.String())
+	if ga4Client != nil {
+		for i, page := range ga4Client.RawPages {
+			var buf bytes.Buffer
+			if err := json.Indent(&buf, page, "", "  "); err == nil {
+				fmt.Fprintf(os.Stderr, "\n=== GA4 Raw Response (page %d) ===\n%s\n", i+1, buf.String())
+			}
 		}
 	}
-	if len(vercelClient.RawBody) > 0 {
+	if vercelClient != nil && len(vercelClient.RawBody) > 0 {
 		// Vercelのレスポンスは複数JSONオブジェクトのストリームのため json.Indent は使えない
 		fmt.Fprintf(os.Stderr, "\n=== Vercel Raw Response ===\n%s\n", vercelClient.RawBody)
 	}
 }
 
-func RunAnalysis(analyzer ai.Analyzer, ctx context.Context, reports []report.DailyReport) (string, error) {
+func RunAnalysis(analyzer ai.Analyzer, ctx context.Context, reports []metrics.Day) (string, error) {
 	var analysisResult string
 	err := ui.WithSpinner("Analyzing...", func(update func(string), addDone func(string)) error {
 		var err error

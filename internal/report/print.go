@@ -11,6 +11,7 @@ import (
 
 	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
 	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/internal/ui"
 )
 
@@ -85,11 +86,11 @@ func FprintHTMLBuilt(w io.Writer, path string) {
 	_, _ = fmt.Fprintln(w)
 }
 
-func PrintSomeDayReports(start, end time.Time, reports []DailyReport, aiResponse string, llm string, topPages []ga4.PagePathRank, topPagesLimit int64) {
+func PrintSomeDayReports(start, end time.Time, reports []metrics.Day, aiResponse string, llm string, topPages []ga4.PagePathRank, topPagesLimit int64) {
 	var (
 		allPv, allCost, metricsRows = Metrics(reports)
 		summaryRows                 = summary(start, end, reports, llm, allPv, allCost)
-		costByService               = LatestServiceCosts(end, reports)
+		costByService               = LatestServiceCosts(reports)
 		topPath                     = FormatTopPage(topPages)
 		endStr                      = end.Format("2006-01-02")
 	)
@@ -121,7 +122,7 @@ func PrintSomeDayReports(start, end time.Time, reports []DailyReport, aiResponse
 	}
 }
 
-func printGraph(reports []DailyReport) {
+func printGraph(reports []metrics.Day) {
 	const _maxWidth = 55
 	maxWidth := decimal.NewFromInt(int64(_maxWidth))
 	var maxCostPerPVJPY, minCostPerPVJPY decimal.Decimal
@@ -131,7 +132,7 @@ func printGraph(reports []DailyReport) {
 		if r.PV.IsZero() {
 			continue
 		}
-		c := r.CostJPYPerPV
+		c := r.CostPerPVJPY
 		if !initialized {
 			maxCostPerPVJPY = c
 			minCostPerPVJPY = c
@@ -160,7 +161,7 @@ func printGraph(reports []DailyReport) {
 		}
 		var legend string
 
-		c := r.CostJPYPerPV
+		c := r.CostPerPVJPY
 		barLen := c.Div(maxCostPerPVJPY).Mul(maxWidth).IntPart()
 		costPerPVJPYStr := "¥" + decimalfmt.DecimalCommaf(c, 4)
 
