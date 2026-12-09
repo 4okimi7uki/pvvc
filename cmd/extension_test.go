@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/zalando/go-keyring"
 
 	"github.com/4okimi7uki/pvvc/internal/extension"
 	"github.com/4okimi7uki/pvvc/internal/sink"
@@ -206,5 +207,88 @@ func TestSinkSpecsIgnoreSameNameBuiltinFlag(t *testing.T) {
 	}
 	if len(specs) != 0 {
 		t.Errorf("--from で拡張機能の from が動く: %v", specs)
+	}
+}
+
+func TestConfirmSecrets(t *testing.T) {
+	m := pvvcsdk.Manifest{Name: "post"}
+	pending := []string{"slack.webhook_url"}
+	tests := []struct {
+		name               string
+		input              string
+		allow, interactive bool
+		wantErr            bool
+		wantUsage          bool
+	}{
+		{name: "yes", input: "y\n", interactive: true},
+		{name: "YES", input: "YES\n", interactive: true},
+		{name: "no", input: "n\n", interactive: true, wantErr: true},
+		{name: "enter", input: "\n", interactive: true, wantErr: true},
+		{name: "--allow-secrets", allow: true},
+		{name: "端末でない", wantErr: true, wantUsage: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var w bytes.Buffer
+			err := confirmSecrets(strings.NewReader(tt.input), &w, m, pending, tt.allow, tt.interactive)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil && !errors.Is(err, extension.ErrSecretsNotApproved) {
+				t.Errorf("ErrSecretsNotApproved でない: %v", err)
+			}
+			if tt.wantUsage && exitCode(err) != exitUsage {
+				t.Errorf("exitCode = %d, want %d", exitCode(err), exitUsage)
+			}
+			// 何を渡すかは、許可するかどうかに関係なく必ず見せる。
+			if !strings.Contains(w.String(), "slack.webhook_url") {
+				t.Errorf("求められたシークレットが表示されない: %q", w.String())
+			}
+		})
+	}
+}
+
+// 許可したシークレットだけが、拡張機能に環境変数で渡ること。
+func TestExtensionReceivesOnlyGrantedSecrets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("シェルスクリプトの拡張機能は Unix のみ")
+	}
+	keyring.MockInit()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	loadSecrets()
+	cfg.Set("slack.webhook_url", "https://hooks.example/granted")
+	t.Cleanup(func() { cfg.Set("slack.webhook_url", "") })
+	// 呼び出し元の環境にある、許可していないシークレット。
+	t.Setenv("VERCEL_TOKEN", "leak")
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.txt")
+	exe := filepath.Join(dir, "pvvc-post")
+	script := "#!/bin/sh\necho \"${SLACK_WEBHOOK_URL:-none} ${VERCEL_TOKEN:-none}\" > " + out + "\n"
+	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ext := extension.Extension{
+		Manifest:       pvvcsdk.Manifest{Name: "post", Kind: pvvcsdk.KindCommand, Secrets: []string{"slack.webhook_url"}},
+		Path:           dir,
+		GrantedSecrets: []string{"slack.webhook_url"},
+	}
+	for _, tt := range []struct {
+		granted []string
+		want    string
+	}{
+		{granted: []string{"slack.webhook_url"}, want: "https://hooks.example/granted none\n"},
+		{granted: nil, want: "none none\n"},
+	} {
+		ext.GrantedSecrets = tt.granted
+		c := extensionCommand(ext, "test")
+		c.SetContext(t.Context())
+		if err := c.RunE(c, nil); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(out); string(b) != tt.want {
+			t.Errorf("granted %v: 拡張機能に渡った内容 = %q, want %q", tt.granted, b, tt.want)
+		}
 	}
 }

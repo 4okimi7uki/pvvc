@@ -107,3 +107,5 @@ If `plaintext_secrets` is not empty, suggest `pvvc config migrate` (see docs/mig
 
 - `pvvc report`: the human-readable report for a terminal. Do not parse it; use `pvvc get`.
 - `pvvc extension list`: installed extensions. Extensions can add commands (`pvvc <name>`) and outputs.
+  If `pvvc extension install` stops because the extension asks for secrets, show the user which
+  secrets it asks for and let them decide. Add `--allow-secrets` only after the user approves.

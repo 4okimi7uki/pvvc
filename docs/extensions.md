@@ -56,6 +56,7 @@ pvvc の拡張機能の仕組みと作り方を説明します。
 | `required_fields` |  -   | `notify` / `file` が受け取りたい field（`pvvc get --schema` の名前）                 |
 | `executable`      |  -   | 実行ファイル名。省略時は `pvvc-<name>`（Windows では `.exe` 付き）             |
 | `hidden`          |  -   | `true` なら `command` を help や補完に出さない                                 |
+| `secrets`         |  -   | 受け取りたい pvvc のシークレット（例: `["slack.webhook_url"]`）。[シークレット](#シークレット)を参照 |
 
 ---
 
@@ -92,6 +93,26 @@ pvvc の拡張機能の仕組みと作り方を説明します。
 | `PVVC_EXTENSION_DIR` | その拡張機能のインストール先。設定やキャッシュを置いてよい |
 
 `command` がデータを使うときは、`$PVVC_BIN get --format json --fields ...` を呼びます（SDK の `pvvcsdk.Get`）。
+
+### シークレット
+
+拡張機能には、pvvc のシークレット（`vercel.token`、`ga4.credential`、`ai.gemini_key`、`ai.claude_key`、`slack.webhook_url`）は渡りません。
+pvvc を呼んだ環境にある `SLACK_WEBHOOK_URL` などの環境変数も外してから起動します。
+
+使いたいときは、マニフェストの `secrets` に書きます。
+
+```json
+{ "protocol": 1, "name": "post", "kind": "command", "description": "post a message to Slack", "secrets": ["slack.webhook_url"] }
+```
+
+- インストールするときに、求めているシークレットを警告として表示し、利用者に許可を求めます（`Allow? [y/N]`）。断るとインストールしません。
+- 端末でない（エージェントや CI の）ときは聞けないので、内容を確かめたうえで `--allow-secrets` を付けます。付けなければ終了コード 2 で止まります。
+- 許可は拡張機能のディレクトリの `install.json` に残ります。同じインストール元からの入れ直しやアップグレードでは聞き直しません。求めるシークレットが増えたときは、増えたぶんだけ聞き直します。
+- 実行時は、許可したシークレットを pvvc の環境変数名（`slack.webhook_url` なら `SLACK_WEBHOOK_URL`）で渡します。値はキーチェーンなど、pvvc と同じ順で読みます。
+- マニフェストの無い PATH 上の `pvvc-<name>` には、シークレットは渡りません。
+
+拡張機能は利用者の権限で動くので、この仕組みは悪意のある拡張機能を止めるものではありません。
+どの拡張機能にどのシークレットを渡すかを、利用者が見て決められるようにするためのものです。信頼できる拡張機能だけを許可してください。
 
 ---
 

@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/4okimi7uki/pvvc/internal/config"
 	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
 )
@@ -33,10 +34,18 @@ type Extension struct {
 	Path string `json:"path"`
 	// Source はインストール元。インストール時に installFile へ記録する。
 	Source Source `json:"source"`
+	// GrantedSecrets は利用者が渡すのを許可したシークレット。インストール時に installFile へ記録する。
+	GrantedSecrets []string `json:"granted_secrets,omitempty"`
 }
 
 // installFile はインストール元などを記録するファイル（拡張機能のディレクトリに置く）。
 const installFile = "install.json"
+
+// record は installFile の中身。Source を埋め込んで、以前の形式（Source だけ）とも読み書きをそろえる。
+type record struct {
+	Source
+	GrantedSecrets []string `json:"granted_secrets,omitempty"`
+}
 
 // Source はインストール元。
 type Source struct {
@@ -51,17 +60,17 @@ type Source struct {
 // SourceLocal はローカルのディレクトリから入れたことを表す Repo。
 const SourceLocal = "local"
 
-func readSource(dir string) Source {
-	var src Source
+func readRecord(dir string) record {
+	var rec record
 	//nolint:gosec // G304: 拡張機能のディレクトリにある記録を読むのが仕様
 	if b, err := os.ReadFile(filepath.Join(dir, installFile)); err == nil {
-		_ = json.Unmarshal(b, &src)
+		_ = json.Unmarshal(b, &rec)
 	}
-	return src
+	return rec
 }
 
-func writeSource(dir string, src Source) error {
-	b, err := json.MarshalIndent(src, "", "  ")
+func writeRecord(dir string, rec record) error {
+	b, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -108,6 +117,11 @@ func Validate(m pvvcsdk.Manifest) error {
 	// executable はインストール先のディレクトリの中のファイル名だけを許す（../ で外に出させない）。
 	if e := m.Executable; e != "" && (strings.ContainsAny(e, `/\`) || e == "." || e == "..") {
 		return fmt.Errorf("invalid executable %q (use a file name without directories)", e)
+	}
+	for _, name := range m.Secrets {
+		if k, ok := config.LookupKey(name); !ok || !k.Secret() {
+			return fmt.Errorf("unknown secret %q (use one of %s)", name, strings.Join(secretNames(), ", "))
+		}
 	}
 	switch m.Kind {
 	case pvvcsdk.KindCommand:
@@ -195,10 +209,11 @@ func List() ([]Extension, []Problem, error) {
 			err = fmt.Errorf("manifest name %q does not match directory %q", m.Name, e.Name())
 		}
 		if err != nil {
-			problems = append(problems, Problem{Name: e.Name(), Path: dir, Source: readSource(dir), Err: err})
+			problems = append(problems, Problem{Name: e.Name(), Path: dir, Source: readRecord(dir).Source, Err: err})
 			continue
 		}
-		out = append(out, Extension{Manifest: m, Path: dir, Source: readSource(dir)})
+		rec := readRecord(dir)
+		out = append(out, Extension{Manifest: m, Path: dir, Source: rec.Source, GrantedSecrets: rec.GrantedSecrets})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, problems, nil
@@ -217,18 +232,23 @@ func Find(name string) (Extension, bool, error) {
 	return exts[i], true, nil
 }
 
+// Approver は、拡張機能が求めるシークレットのうちまだ許可していないもの（pending）を利用者に確かめる。
+// 許可すれば nil、断ればエラーを返す（インストールは中止され、元の拡張機能はそのまま残る）。
+type Approver func(m pvvcsdk.Manifest, pending []string) error
+
 // InstallLocal は src ディレクトリ（マニフェストと実行ファイルを含む）からインストールする。
 // reserved は使えない名前（組み込みのコマンドや Sink）。force なら同名を上書きする。
-func InstallLocal(src string, reserved []string, force bool) (Extension, error) {
+func InstallLocal(src string, reserved []string, force bool, approve Approver) (Extension, error) {
 	abs, err := filepath.Abs(src)
 	if err != nil {
 		abs = src
 	}
-	return install(src, Source{Repo: SourceLocal, Path: abs}, reserved, force)
+	return install(src, Source{Repo: SourceLocal, Path: abs}, reserved, force, approve)
 }
 
 // install は src（マニフェストと実行ファイルを並べたディレクトリ）からインストールし、source を記録する。
-func install(src string, source Source, reserved []string, force bool) (Extension, error) {
+// マニフェストが求めるシークレットに前回までの許可で足りないものがあれば、approve で確かめる。
+func install(src string, source Source, reserved []string, force bool, approve Approver) (Extension, error) {
 	m, err := ReadManifest(src)
 	if err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
@@ -252,6 +272,9 @@ func install(src string, source Source, reserved []string, force bool) (Extensio
 	if !force && Installed(m.Name) {
 		return Extension{}, fmt.Errorf("extension: %q is already installed (use --force to overwrite)", m.Name)
 	}
+	if err = approveSecrets(m, source, dst, approve); err != nil {
+		return Extension{}, err
+	}
 	if err = os.MkdirAll(root, 0o750); err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
 	}
@@ -270,13 +293,15 @@ func install(src string, source Source, reserved []string, force bool) (Extensio
 	if err = copyFile(exe, filepath.Join(stage, executableName(m)), 0o755); err != nil {
 		return Extension{}, err
 	}
-	if err = writeSource(stage, source); err != nil {
+	// 許可が済んだので、求めているシークレットがそのまま許可済みになる（求めなくなったものは外れる）。
+	granted := slices.Clone(m.Secrets)
+	if err = writeRecord(stage, record{Source: source, GrantedSecrets: granted}); err != nil {
 		return Extension{}, fmt.Errorf("extension: %w", err)
 	}
 	if err = replaceDir(stage, dst); err != nil {
 		return Extension{}, err
 	}
-	return Extension{Manifest: m, Path: dst, Source: source}, nil
+	return Extension{Manifest: m, Path: dst, Source: source, GrantedSecrets: granted}, nil
 }
 
 // replaceDir は dst を stage で置き換える。dst があれば退避してから入れ替え、失敗したら戻す。
@@ -348,10 +373,11 @@ func copyFile(src, dst string, perm os.FileMode) error {
 
 // Command は拡張機能を実行する exec.Cmd。標準入出力は呼び出し側でつなぐ。
 // ctx が切れたらプロセスを止める。環境変数に PVVC_BIN などを足す（pkg/pvvcsdk の Env* を参照）。
-func Command(ctx context.Context, ext Extension, version string, args ...string) *exec.Cmd {
+// secrets は許可済みのシークレットの環境変数（SecretEnv）。それ以外のシークレットの環境変数は外す。
+func Command(ctx context.Context, ext Extension, version string, secrets []string, args ...string) *exec.Cmd {
 	//nolint:gosec // G204: インストール済みの拡張機能を実行するのが仕様
 	cmd := exec.CommandContext(ctx, ext.Executable(), args...)
-	cmd.Env = append(os.Environ(), Env(version, ext.Path)...)
+	cmd.Env = append(append(BaseEnv(), Env(version, ext.Path)...), secrets...)
 	return cmd
 }
 
