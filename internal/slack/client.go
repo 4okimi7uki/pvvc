@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
@@ -49,7 +51,12 @@ func (c *Client) Send(ctx context.Context, aiBody string, end time.Time, report 
 
 	blocks := buildSlackBlocks(c.serviceName, llm, aiBody, c.vercelProjectURL, c.serviceURL, c.chartURL, metricsRows, summary, costByService, end, topPath, topPageLimit)
 
-	body, err := json.Marshal(blockPayload{Blocks: blocks})
+	return c.post(ctx, blockPayload{Blocks: blocks})
+}
+
+// post は payload を Webhook に送る。失敗したら 3 回まで送り直す。
+func (c *Client) post(ctx context.Context, payload any) error {
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("slack: failed to marshal payload: %w", err)
 	}
@@ -58,12 +65,12 @@ func (c *Client) Send(ctx context.Context, aiBody string, end time.Time, report 
 	if err := retry.Do(ctx, 3, func() error {
 		req, e := http.NewRequestWithContext(ctx, http.MethodPost, c.webhookURL, bytes.NewReader(body))
 		if e != nil {
-			return e
+			return redactURL(e)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		resp, e = c.httpClient.Do(req)
 		if e != nil {
-			return e
+			return redactURL(e)
 		}
 		defer func() {
 			_ = resp.Body.Close()
@@ -75,8 +82,22 @@ func (c *Client) Send(ctx context.Context, aiBody string, end time.Time, report 
 		}
 		return nil
 	}); err != nil {
-		return fmt.Errorf("slack: request failed %w", err)
+		return fmt.Errorf("slack: request failed: %w", err)
 	}
 
 	return nil
+}
+
+// redactURL は err から Webhook の URL を取り除く。
+// Incoming Webhook の URL はそれ自体がシークレットだが、net/http の *url.Error は
+// メッセージに URL を含めるので、そのまま返すと端末や CI のログに残ってしまう。
+func redactURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		if urlErr.Op == "parse" {
+			return errors.New("invalid webhook url")
+		}
+		return fmt.Errorf("%s webhook: %w", urlErr.Op, urlErr.Err)
+	}
+	return err
 }

@@ -25,7 +25,7 @@ func WithSpinner(initialMsg string, fn func(update func(string), addDone func(st
 
 	const spinnerSuffixWidth = 30
 	const interval = 140 * time.Millisecond
-	mySpinner := []string{Lime("˙"), "•", Lime("●"), Lime("•"), "˙"}
+	mySpinner := []string{BrandGold.Sprint("˙"), BrandSakura.Sprint("•"), BrandSky.Sprint("●"), BrandSakura.Sprint("•"), BrandGold.Sprint("˙")}
 	s := spinner.New(mySpinner, interval)
 	s.Writer = os.Stderr
 	s.Suffix = padSuffix(" "+initialMsg, spinnerSuffixWidth)

@@ -18,6 +18,23 @@ const barWidth = 100
 func StrLen(s string) int { return len(s) }
 
 func WriteTableFn(w io.Writer, rows [][]string, widthFn func(string) int) {
+	writeTable(w, rows, widthFn, false)
+}
+
+// writeHeaderTable は 1 行目を見出しとして書く WriteTableFn（大文字 + グレーの下線）。
+// 端末向けのレポートだけで使う（Slack には色の制御文字を送らない）。
+func writeHeaderTable(w io.Writer, rows [][]string) {
+	writeTable(w, rows, StrLen, true)
+}
+
+func writeTable(w io.Writer, rows [][]string, widthFn func(string) int, header bool) {
+	if header {
+		h := make([]string, len(rows[0]))
+		for i, cell := range rows[0] {
+			h[i] = strings.ToUpper(cell)
+		}
+		rows = append([][]string{h}, rows[1:]...)
+	}
 	colWidths := make([]int, len(rows[0]))
 
 	for _, row := range rows {
@@ -28,10 +45,14 @@ func WriteTableFn(w io.Writer, rows [][]string, widthFn func(string) int) {
 		}
 	}
 
-	for _, row := range rows {
+	for r, row := range rows {
 		_, _ = fmt.Fprint(w, " ")
 		for i, cell := range row {
 			padding := max(colWidths[i]-widthFn(cell), 0)
+			if header && r == 0 {
+				_, _ = fmt.Fprintf(w, "%s  ", ui.Header(cell+strings.Repeat(" ", padding)))
+				continue
+			}
 			_, _ = fmt.Fprintf(w, "%s%s  ", cell, strings.Repeat(" ", padding))
 		}
 		_, _ = fmt.Fprintln(w)
@@ -53,35 +74,27 @@ func PrintSection(label string) {
 // FprintSection は見出しの出力先を選べる PrintSection。
 // SVG を標準出力に流すときに stderr へ逃がすために使う。
 func FprintSection(w io.Writer, label string) {
-	line := strings.Repeat(ui.MossGray("─"), barWidth-len(label))
-	_, _ = fmt.Fprintf(w, "\n%s %s\n", label, line)
+	line := ui.Rule(strings.Repeat("─", barWidth-len(label)))
+	_, _ = fmt.Fprintf(w, "\n%s %s\n", ui.Bold(label), line)
 }
 
-// FprintSlackSent は Slack 送信完了のセクション。
+// FprintSlackSent は Slack 送信完了の 1 行。
 // slack.Send は送信だけを担うので、表示はここが持つ。
 func FprintSlackSent(w io.Writer) {
-	FprintSection(w, "Notification")
 	_, _ = fmt.Fprintln(w)
-	_, _ = fmt.Fprintln(w, " Sent the analysis result to Slack 🔔")
-	_, _ = fmt.Fprintln(w)
+	ui.Donef(w, "Sent to %s", ui.Bold("Slack"))
 }
 
-// FprintSVGBuilt はチャート書き出し完了のセクション。
+// FprintSVGBuilt はチャート（SVG）書き出し完了の 1 行。
 func FprintSVGBuilt(w io.Writer, path string) {
-	FprintSection(w, "SVG")
 	_, _ = fmt.Fprintln(w)
-	_, _ = fmt.Fprintln(w, " Built the traffic-and-cost chart 📊")
-	_, _ = fmt.Fprintf(w, " %s %s\n", "::file::", path)
-	_, _ = fmt.Fprintln(w)
+	ui.Donef(w, "Wrote the chart %s", ui.Path(path))
 }
 
-// FprintHTMLBuilt はチャートを埋め込んだ HTML 書き出し完了のセクション。
+// FprintHTMLBuilt はチャートを埋め込んだ HTML 書き出し完了の 1 行。
 func FprintHTMLBuilt(w io.Writer, path string) {
-	FprintSection(w, "HTML")
 	_, _ = fmt.Fprintln(w)
-	_, _ = fmt.Fprintln(w, " Built the standalone chart page 🖼️")
-	_, _ = fmt.Fprintf(w, " %s %s\n", "::file::", path)
-	_, _ = fmt.Fprintln(w)
+	ui.Donef(w, "Wrote the chart page %s", ui.Path(path))
 }
 
 // FprintSomeDayReports は期間ぶんの詳細レポート（Summary / Metrics / グラフ / 内訳 / 上位ページ）を w に書く。
@@ -103,7 +116,7 @@ func FprintSomeDayReports(w io.Writer, ds *metrics.Dataset, aiResponse string, l
 
 	FprintSection(w, "Metrics")
 	_, _ = fmt.Fprintln(w)
-	WriteTableFn(w, metricsRows, StrLen)
+	writeHeaderTable(w, metricsRows)
 
 	FprintSection(w, "Graph of CostJPY/PV")
 	_, _ = fmt.Fprintln(w)
@@ -158,7 +171,7 @@ func printGraph(w io.Writer, reports []metrics.Day) {
 
 	for _, r := range reports {
 		if r.PV.IsZero() {
-			_, _ = fmt.Fprintf(w, " %s ▏  %s\n", r.Date.Format("01/02 (Mon)"), ui.MossGray("no data"))
+			_, _ = fmt.Fprintf(w, " %s ▏  %s\n", r.Date.Format("01/02 (Mon)"), ui.Muted("no data"))
 			continue
 		}
 		var legend string
@@ -169,13 +182,13 @@ func printGraph(w io.Writer, reports []metrics.Day) {
 
 		switch {
 		case allSame:
-			legend = ui.LightGray(costPerPVJPYStr)
+			legend = ui.Muted(costPerPVJPYStr)
 		case c.Equal(maxCostPerPVJPY):
-			legend = ui.Red(costPerPVJPYStr)
+			legend = ui.Danger(costPerPVJPYStr)
 		case c.Equal(minCostPerPVJPY):
-			legend = ui.Blue(costPerPVJPYStr)
+			legend = ui.BrandSky.Sprint(costPerPVJPYStr)
 		default:
-			legend = ui.LightGray(costPerPVJPYStr)
+			legend = ui.Muted(costPerPVJPYStr)
 		}
 
 		_, _ = fmt.Fprintf(w, " %s ▏ %s  %s\n", r.Date.Format("01/02 (Mon)"), strings.Repeat("━", int(barLen)), legend)

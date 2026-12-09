@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/internal/ui"
 )
 
 type Format string
@@ -147,7 +147,7 @@ func WriteDataset(w io.Writer, format Format, ds *metrics.Dataset) error {
 		return cw.Error()
 
 	case FormatTable:
-		report.WriteTableFn(w, tableRows(ds), report.StrLen)
+		ui.WriteList(w, tableRows(ds))
 		return nil
 	}
 	return fmt.Errorf("unsupported format: %s", format)
@@ -277,7 +277,7 @@ func WriteFields(w io.Writer, format Format, fields []metrics.Field) error {
 			})
 		}
 		if format == FormatTable {
-			report.WriteTableFn(w, rows, report.StrLen)
+			ui.WriteList(w, rows)
 			return nil
 		}
 		cw := csv.NewWriter(w)

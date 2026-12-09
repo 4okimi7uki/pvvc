@@ -96,10 +96,16 @@ When stderr is not a terminal, errors are one line of JSON:
 {"error":{"code":"usage","message":"unknown field: nope (available: date, pv, ...)"}}
 ```
 
-For missing credentials, tell the user to run `pvvc init` or set the environment variables in the message.
-Do not ask the user to paste secrets into the conversation.
+For missing credentials, run `pvvc config status --format json` to see which keys are set and where from
+(secret values are never printed). Then tell the user to run `pvvc init`, or
+`pvvc config set <key>` and type the value at the prompt, or set the environment variable.
+Do not ask the user to paste secrets into the conversation, and do not read
+`~/.config/pvvc/config.toml` or its backups: they may contain plain-text secrets.
+If `plaintext_secrets` is not empty, suggest `pvvc config migrate` (see docs/migration-v2.md).
 
 ## Other commands
 
 - `pvvc report`: the human-readable report for a terminal. Do not parse it; use `pvvc get`.
 - `pvvc extension list`: installed extensions. Extensions can add commands (`pvvc <name>`) and outputs.
+  If `pvvc extension install` stops because the extension asks for secrets, show the user which
+  secrets it asks for and let them decide. Add `--allow-secrets` only after the user approves.

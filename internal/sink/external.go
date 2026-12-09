@@ -40,8 +40,9 @@ func RegisterExtension(ext extension.Extension, version string) error {
 		Name:  ext.Name,
 		Kind:  kind,
 		Usage: usage + " (extension)",
-		New: func(arg string, _ *viper.Viper) (Sink, error) {
-			return &externalSink{ext: ext, kind: kind, arg: arg, version: version}, nil
+		New: func(arg string, v *viper.Viper) (Sink, error) {
+			secrets := extension.SecretEnv(ext, v.GetString)
+			return &externalSink{ext: ext, kind: kind, arg: arg, version: version, secrets: secrets}, nil
 		},
 	})
 }
@@ -51,6 +52,8 @@ type externalSink struct {
 	kind    Kind
 	arg     string
 	version string
+	// secrets は許可済みのシークレットの環境変数（extension.SecretEnv）。
+	secrets []string
 }
 
 func (s *externalSink) Name() string { return s.ext.Name }
@@ -86,7 +89,7 @@ func (s *externalSink) Run(ctx context.Context, in Input) error {
 		return err
 	}
 
-	cmd := extension.Command(ctx, s.ext, s.version)
+	cmd := extension.Command(ctx, s.ext, s.version, s.secrets)
 	cmd.Stdin = &stdin
 	cmd.Stdout = in.Status
 	if s.WritesStdout() {

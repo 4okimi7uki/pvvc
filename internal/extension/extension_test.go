@@ -26,6 +26,8 @@ func TestValidate(t *testing.T) {
 		{"kind", func(m *pvvcsdk.Manifest) { m.Kind = "daemon" }, "invalid kind"},
 		{"field", func(m *pvvcsdk.Manifest) { m.RequiredFields = []string{"nope"} }, "unknown required field"},
 		{"command に fields", func(m *pvvcsdk.Manifest) { m.Kind = pvvcsdk.KindCommand }, "only for notify"},
+		{"secret", func(m *pvvcsdk.Manifest) { m.Secrets = []string{"slack.webhook"} }, "unknown secret"},
+		{"secret でない設定", func(m *pvvcsdk.Manifest) { m.Secrets = []string{"service.name"} }, "unknown secret"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,7 +65,7 @@ func TestInstallListRemove(t *testing.T) {
 	src := newSource(t, `{"protocol":1,"name":"hello","kind":"command","description":"say hello"}`)
 	writeExe(t, filepath.Join(src, "pvvc-hello"), "#!/bin/sh\necho hello\n")
 
-	ext, err := InstallLocal(src, nil, false)
+	ext, err := InstallLocal(src, nil, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +82,10 @@ func TestInstallListRemove(t *testing.T) {
 	}
 
 	// 同名の上書きは --force のときだけ
-	if _, err := InstallLocal(src, nil, false); err == nil {
+	if _, err := InstallLocal(src, nil, false, nil); err == nil {
 		t.Error("同名のインストールがエラーにならない")
 	}
-	if _, err := InstallLocal(src, nil, true); err != nil {
+	if _, err := InstallLocal(src, nil, true, nil); err != nil {
 		t.Errorf("force での上書きがエラー: %v", err)
 	}
 
@@ -103,12 +105,12 @@ func TestInstallRejects(t *testing.T) {
 
 	src := newSource(t, `{"protocol":1,"name":"report","kind":"command"}`)
 	writeExe(t, filepath.Join(src, "pvvc-report"), "#!/bin/sh\n")
-	if _, err := InstallLocal(src, []string{"report"}, false); err == nil || !strings.Contains(err.Error(), "built-in") {
+	if _, err := InstallLocal(src, []string{"report"}, false, nil); err == nil || !strings.Contains(err.Error(), "built-in") {
 		t.Errorf("組み込みの名前を使えてしまう: %v", err)
 	}
 
 	src = newSource(t, `{"protocol":1,"name":"noexe","kind":"command"}`)
-	if _, err := InstallLocal(src, nil, false); err == nil || !strings.Contains(err.Error(), "not found") {
+	if _, err := InstallLocal(src, nil, false, nil); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("実行ファイルが無いのにインストールできてしまう: %v", err)
 	}
 }
@@ -176,13 +178,13 @@ func TestForceReinstallKeepsOldOnFailure(t *testing.T) {
 	t.Setenv(EnvDir, t.TempDir())
 	src := newSource(t, `{"protocol":1,"name":"keep","kind":"command"}`)
 	writeExe(t, filepath.Join(src, "pvvc-keep"), "#!/bin/sh\necho v1\n")
-	ext, err := InstallLocal(src, nil, false)
+	ext, err := InstallLocal(src, nil, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// インストール済みのディレクトリ自身から --force で入れ直せること
-	if _, err := InstallLocal(ext.Path, nil, true); err != nil {
+	if _, err := InstallLocal(ext.Path, nil, true, nil); err != nil {
 		t.Fatalf("自分自身からの入れ直しに失敗: %v", err)
 	}
 
@@ -190,7 +192,7 @@ func TestForceReinstallKeepsOldOnFailure(t *testing.T) {
 	if err := os.Remove(filepath.Join(src, "pvvc-keep")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InstallLocal(src, nil, true); err == nil {
+	if _, err := InstallLocal(src, nil, true, nil); err == nil {
 		t.Fatal("実行ファイルが無いのに入れ直せてしまう")
 	}
 	if b, err := os.ReadFile(ext.Executable()); err != nil || !strings.Contains(string(b), "v1") {
