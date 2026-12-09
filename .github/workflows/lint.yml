@@ -4,8 +4,8 @@ on:
   pull_request:
     paths:
       - "**.go"
-      - "go.mod"
-      - "go.sum"
+      - "**/go.mod"
+      - "**/go.sum"
 
 concurrency:
   group: golangci-lint-${{ github.workflow }}-${{ github.ref_name }}
@@ -28,3 +28,10 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.2
+
+      # pkg/pvvcsdk は別モジュールなので、上の ./... には入らない。
+      - name: Run golangci-lint (pkg/pvvcsdk)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.2
+          working-directory: pkg/pvvcsdk
