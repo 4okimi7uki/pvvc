@@ -9,7 +9,21 @@ import (
 	rep "github.com/4okimi7uki/pvvc/internal/report"
 )
 
+// slackTextMaxLength は 1 つのセクションの文字数の上限（Slack の制限）。超えるものは splitText で分ける。
 const slackTextMaxLength = 3000
+
+// maxAISections は AI のコメントに使うセクションの数の上限。
+// Slack の 1 メッセージは 50 ブロックまでなので、ほかのセクションのぶんを残す。
+const maxAISections = 10
+
+// mrkdwnSections は text を、上限に収まるセクションに分けて並べる。
+func mrkdwnSections(text string) []Block {
+	var blocks []Block
+	for _, chunk := range splitText(text, slackTextMaxLength) {
+		blocks = append(blocks, Block{Type: "section", Text: &TextObject{Type: "mrkdwn", Text: chunk}})
+	}
+	return blocks
+}
 
 func buildHeader(serviceName string, summary []rep.Row) []Block {
 	var headerBlock []Block
@@ -69,12 +83,14 @@ func buildAiAnalyzeSection(llm string, aiBody string) []Block {
 			Type: "section",
 			Text: &TextObject{Type: "mrkdwn", Text: aiTitle.String()},
 		},
-		Block{
-			Type: "section",
-			Text: &TextObject{Type: "mrkdwn", Text: truncate(aiBody, slackTextMaxLength)},
-		},
-		Block{Type: "divider"},
 	)
+	body := mrkdwnSections(aiBody)
+	if len(body) > maxAISections {
+		body = body[:maxAISections]
+		body = append(body, Block{Type: "context", Elements: []TextObject{{Type: "plain_text", Text: "(the rest of the AI comment was omitted)"}}})
+	}
+	aiAnalyzeBlock = append(aiAnalyzeBlock, body...)
+	aiAnalyzeBlock = append(aiAnalyzeBlock, Block{Type: "divider"})
 
 	return aiAnalyzeBlock
 }
@@ -93,15 +109,9 @@ func buildMetricsSection(metricsRows [][]string) []Block {
 				Text: fmt.Sprintln("🗓️ *直近の推移データ*"),
 			},
 		},
-		Block{
-			Type: "section",
-			Text: &TextObject{
-				Type: "mrkdwn",
-				Text: fmt.Sprint("```\n" + metricsTable.String() + "```"),
-			},
-		},
-		Block{Type: "divider"},
 	)
+	metricsBlock = append(metricsBlock, mrkdwnSections("```\n"+metricsTable.String()+"```")...)
+	metricsBlock = append(metricsBlock, Block{Type: "divider"})
 
 	return metricsBlock
 }
@@ -122,12 +132,9 @@ func buildVercelCostSection(end time.Time, costByService []rep.Row) []Block {
 				Text: fmt.Sprintf("*:vercel: コスト内訳（%s）*", end.Format("01/02")),
 			},
 		},
-		Block{
-			Type: "section",
-			Text: &TextObject{Type: "mrkdwn", Text: truncate(costDetail.String(), slackTextMaxLength)},
-		},
-		Block{Type: "divider"},
 	)
+	vercelCostBlock = append(vercelCostBlock, mrkdwnSections(costDetail.String())...)
+	vercelCostBlock = append(vercelCostBlock, Block{Type: "divider"})
 
 	return vercelCostBlock
 }
@@ -135,8 +142,6 @@ func buildVercelCostSection(end time.Time, costByService []rep.Row) []Block {
 func buildGa4TopPathSection(end time.Time, topPages []rep.Row, topPageLimit int64, serviceURL string) []Block {
 	var ga4TopPathBlock []Block
 	topPageWithHeader := append([]rep.Row{{Label: "URL", Value: "PV"}}, toLinkedRows(topPages, serviceURL)...)
-
-	chunkedPaths := chunkRowBySize(topPageWithHeader, slackTextMaxLength)
 
 	ga4TopPathBlock = append(ga4TopPathBlock,
 		Block{
@@ -147,22 +152,12 @@ func buildGa4TopPathSection(end time.Time, topPages []rep.Row, topPageLimit int6
 			},
 		},
 	)
-	for _, cp := range chunkedPaths {
-		var paths strings.Builder
-		fmt.Fprint(&paths, "```\n")
-		rep.WriteTableFn(&paths, rep.RowsToCells(cp), slackDisplayLen)
-		fmt.Fprint(&paths, "```")
-
-		ga4TopPathBlock = append(ga4TopPathBlock,
-			Block{
-				Type: "section",
-				Text: &TextObject{
-					Type: "mrkdwn",
-					Text: paths.String(),
-				},
-			},
-		)
-	}
+	// 表は 1 つにそろえてから分ける（列の幅がセクションごとにずれないように）。
+	var paths strings.Builder
+	fmt.Fprint(&paths, "```\n")
+	rep.WriteTableFn(&paths, rep.RowsToCells(topPageWithHeader), slackDisplayLen)
+	fmt.Fprint(&paths, "```")
+	ga4TopPathBlock = append(ga4TopPathBlock, mrkdwnSections(paths.String())...)
 	ga4TopPathBlock = append(ga4TopPathBlock, Block{Type: "divider"})
 
 	return ga4TopPathBlock
@@ -185,12 +180,7 @@ func buildLinkSection(vercelProjectURL, chartURL string) []Block {
 		fmt.Fprintf(&linkBody, " - <%s|Chart>\n", chartURL)
 	}
 
-	linkSection = append(linkSection,
-		Block{
-			Type: "section",
-			Text: &TextObject{Type: "mrkdwn", Text: truncate(linkBody.String(), slackTextMaxLength)},
-		},
-	)
+	linkSection = append(linkSection, mrkdwnSections(linkBody.String())...)
 	return linkSection
 }
 

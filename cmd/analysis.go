@@ -44,7 +44,11 @@ prepares the data, and sends it to an AI model for deeper interpretation and sum
 --format json prints {"analysis": {llm, model, body}, "data": {...}} (default otherwise);
 "data" has the same shape as "pvvc get --format json", and --fields selects its columns.
 
---prompt takes a local file path or an HTTPS URL of a Go text/template; the default is the built-in template.`,
+--prompt takes a local file path or an HTTPS URL of a Go text/template; the default is the built-in template.
+
+With --notify (Slack), the AI comment is posted as Slack mrkdwn in sections of up to 3,000 characters.
+A longer comment is split at line breaks into several sections, up to 10 (about 30,000 characters);
+the rest is omitted. Keep the comment short enough to read in Slack.`,
 	Example: `  pvvc analyze
   pvvc analyze --llm claude --notify
   pvvc analyze --format json --fields date,pv,cost_usd
