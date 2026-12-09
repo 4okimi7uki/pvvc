@@ -8,7 +8,7 @@
 
 | ツール | バージョン | 用途 |
 | --- | --- | --- |
-| [Go](https://go.dev/dl/) | 1.25.4 以上 | ビルド・実行 |
+| [Go](https://go.dev/dl/) | 1.25.8 以上 | ビルド・実行 |
 | [golangci-lint](https://golangci-lint.run/welcome/install/) | v2.6.2 以上 | Linter（lefthook 経由で自動実行） |
 | [lefthook](https://github.com/evilmartians/lefthook) | 最新 | Git フック管理 |
 
@@ -73,7 +73,16 @@ make build-all VERSION=v1.2.0
 
 ```bash
 go run . report
+go run . get --fields date,pv --format json
 go run . analyze
+```
+
+拡張機能を試すときは、サンプルをビルドしてインストールします。
+開発中の拡張機能を普段の環境と分けたい場合は `PVVC_EXTENSIONS_DIR` で置き場所を変えられます。
+
+```bash
+go build -o examples/extensions/pvvc-echo/pvvc-echo ./examples/extensions/pvvc-echo
+PVVC_EXTENSIONS_DIR=$(mktemp -d) sh -c 'go run . extension install ./examples/extensions/pvvc-echo && go run . report --notify=echo'
 ```
 
 ---
@@ -89,6 +98,12 @@ cp .env.example .env  # .env.example がある場合
 ```
 
 ---
+
+## Test
+
+```bash
+go test ./...
+```
 
 ## Lint
 

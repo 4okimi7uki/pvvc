@@ -8,6 +8,10 @@
 
 `pvvc init` を実行すると `config.toml` に対話形式で書き込めます。
 
+「必須」は、その API を使うときに必要という意味です。
+pvvc は取得する field に必要な API の設定だけをチェックします（例: `pvvc get --fields date,pv` なら GA4 の設定だけで動きます）。
+どの field がどの API を使うかは `pvvc get --schema` で確認できます。
+
 ---
 
 ## 設定項目一覧
@@ -44,7 +48,7 @@
 
 | 環境変数             | config.toml キー    | 必須 | 説明                                            |
 | -------------------- | ------------------- | :--: | ----------------------------------------------- |
-| `SLACK_WEBHOOK_URL`  | `slack.webhook_url` |  -   | Incoming Webhook URL。`--notify` 使用時のみ必要 |
+| `SLACK_WEBHOOK_URL`  | `slack.webhook_url` |  -   | Incoming Webhook URL。`--notify`（`--notify=slack`）使用時のみ必要 |
 | `VERCEL_PROJECT_URL` | `vercel.project_url`|  -   | Vercel プロジェクトの URL。設定すると Slack 通知にUsage・Logsへのリンクが追加される |
 
 ### Service
