@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -66,10 +68,14 @@ func Execute() {
 	loadExtensions()
 	setupSinkFlags()
 	getCmd.Long = getLong()
+	usageArgs(rootCmd)
 
 	err := runPathExtension(os.Args[1:])
 	if errors.Is(err, errNoPathExtension) {
-		err = rootCmd.Execute()
+		err = checkUnknownWithHelp(os.Args[1:])
+		if err == nil {
+			err = rootCmd.Execute()
+		}
 	}
 	if err == nil {
 		return
@@ -99,6 +105,77 @@ func init() {
 	rootCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return newUsageError(err)
 	})
+}
+
+// usageArgs は引数の指定ミスを終了コード 2（usageError）にそろえる。
+//   - サブコマンドを持つコマンドに知らない名前が渡されたら、unknown command にする
+//     （cobra は root では終了コード 1 のエラー、config などの下ではヘルプを出して 0 で終わるため）
+//   - cobra.ExactArgs などの検証のエラーを usageError で包む
+func usageArgs(c *cobra.Command) {
+	switch {
+	case c.HasSubCommands():
+		// cobra は実行できないコマンドだと引数を検証せずにヘルプを出すので、ヘルプを出す RunE を持たせる。
+		if c.Run == nil && c.RunE == nil {
+			c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+		}
+		if c.Args == nil {
+			c.Args = unknownSubcommand
+		}
+	case c.Args != nil:
+		validate := c.Args
+		c.Args = func(cmd *cobra.Command, args []string) error {
+			if err := validate(cmd, args); err != nil && exitCode(err) != exitUsage {
+				return newUsageError(err)
+			} else if err != nil {
+				return err
+			}
+			return nil
+		}
+	}
+	for _, sub := range c.Commands() {
+		usageArgs(sub)
+	}
+}
+
+// checkUnknownWithHelp は `pvvc foo -h` のように、知らないコマンドに -h / --help が付いたときのエラー。
+// cobra は -h があると引数を確かめずにヘルプを出す（終了コード 0）ので、実行の前に確かめる。
+func checkUnknownWithHelp(args []string) error {
+	if !slices.Contains(args, "-h") && !slices.Contains(args, "--help") {
+		return nil
+	}
+	// help / completion は cobra が実行の直前に足すので、先に足してから探す。
+	rootCmd.InitDefaultHelpCmd()
+	rootCmd.InitDefaultCompletionCmd()
+	cmd, rest, err := rootCmd.Find(args)
+	if err != nil {
+		// usageArgs を通していないときは、cobra が知らないコマンドをここで返す。
+		return newUsageError(err)
+	}
+	if !cmd.HasSubCommands() {
+		return nil
+	}
+	for _, a := range rest {
+		if !strings.HasPrefix(a, "-") {
+			return unknownSubcommand(cmd, []string{a})
+		}
+	}
+	return nil
+}
+
+// unknownSubcommand はサブコマンドを持つコマンドの引数の検証。引数があれば知らないサブコマンド。
+func unknownSubcommand(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
+	// cobra の既定（2 文字違いまで）。SuggestionsFor は 0 のままだと候補を出さない。
+	if cmd.SuggestionsMinimumDistance <= 0 {
+		cmd.SuggestionsMinimumDistance = 2
+	}
+	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
+		msg += "\nDid you mean " + strings.Join(s, ", ") + "?"
+	}
+	return newUsageError(errors.New(msg))
 }
 
 func runWith(fn func(ctx context.Context) error) error {
