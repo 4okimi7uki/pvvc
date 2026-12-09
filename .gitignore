@@ -19,3 +19,7 @@ pvvc_html/
 
 # Actions が毎回生成してそのまま Pages にデプロイするのでコミットしない
 web/
+
+# example extension builds
+/examples/extensions/*/pvvc-*
+!/examples/extensions/*/pvvc-extension.json

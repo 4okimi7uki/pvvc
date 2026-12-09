@@ -28,13 +28,12 @@ func FprintLogo(w io.Writer, version string) {
 	upperBar := strings.Repeat(".", width)
 	belowBar := strings.Repeat("·", width)
 
-	fmt.Println(Mastered(logo))
+	_, _ = fmt.Fprintln(w, Mastered(logo))
 	items := []string{" " + Bold(description), " " + tagline, upperBar, " " + repoURL, belowBar}
 	for _, item := range items {
-		fmt.Println(Mastered(item))
-
+		_, _ = fmt.Fprintln(w, Mastered(item))
 	}
-	fmt.Println()
-	fmt.Print(startTime)
-	fmt.Println()
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprint(w, startTime)
+	_, _ = fmt.Fprintln(w)
 }
