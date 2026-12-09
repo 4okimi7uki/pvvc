@@ -93,3 +93,19 @@ git push origin v1.2.0
 3. GitHub Actions の [Release ワークフロー](../.github/workflows/release.yml) が自動で起動し、全プラットフォーム向けバイナリをビルドして GitHub Release を作成します。
 
 > タグは `v` から始まる形式（`v1.2.0`）にしてください。ワークフローのトリガーが `v*` パターンになっています。
+
+### 拡張機能の SDK（`pkg/pvvcsdk`）
+
+`pkg/pvvcsdk` は拡張機能向けの別の Go モジュール（`github.com/4okimi7uki/pvvc/pkg/pvvcsdk`）で、本体とは別にバージョンを付けます。
+本体の `go.mod` は `replace` で手元の `pkg/pvvcsdk` を使うので、ふだんの開発で意識する必要はありません。
+
+SDK を変えたときは、本体のリリースとは別に `pkg/pvvcsdk/` 付きのタグを打ちます。拡張機能はこのタグで SDK を取り込みます。
+
+```bash
+git tag pkg/pvvcsdk/v1.1.0
+git push origin pkg/pvvcsdk/v1.1.0
+```
+
+- 本体の `go.mod` の `require github.com/4okimi7uki/pvvc/pkg/pvvcsdk` も、同じバージョンに上げます（`go install` などで本体を外から取り込むときは `replace` が効かないため）
+- 拡張機能とのやり取りの形（`Protocol`）を変えるときは、`Protocol` の値と SDK のメジャーバージョンを上げます
+- Release ワークフローは `v*` のタグでしか動かないので、SDK のタグではバイナリのリリースは作られません
