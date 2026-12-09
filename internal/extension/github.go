@@ -121,6 +121,8 @@ type InstallOptions struct {
 	ExpectName string
 	// CurrentTag と見つかったリリースのタグが同じなら、何もせず ErrUpToDate を返す。
 	CurrentTag string
+	// Approve はシークレットの許可を確かめる（Approver）。nil なら、新しく求められたシークレットがあると失敗する。
+	Approve Approver
 }
 
 // findRelease は ref のリリースを探す。pin が空なら最新、あればそのバージョン。
@@ -230,7 +232,7 @@ func InstallGitHub(ctx context.Context, ref Ref, opts InstallOptions) (Extension
 		return Extension{}, fmt.Errorf("extension: %w", err)
 	}
 
-	return install(tmp, Source{Repo: ref.String(), Tag: rel.TagName}, opts.Reserved, opts.Force)
+	return install(tmp, Source{Repo: ref.String(), Tag: rel.TagName}, opts.Reserved, opts.Force, opts.Approve)
 }
 
 // verifyChecksums は checksums.txt と files（ファイル名 → 中身）を照合する。

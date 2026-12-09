@@ -69,6 +69,10 @@ type Manifest struct {
 	Executable string `json:"executable,omitempty"`
 	// Hidden なら command を help や補完に出さない（知っている人だけが打てる隠しコマンド）。
 	Hidden bool `json:"hidden,omitempty"`
+	// Secrets は受け取りたい pvvc のシークレット（例: "slack.webhook_url"）。
+	// インストール時に利用者が許可すると、実行時に pvvc の環境変数名（例: SLACK_WEBHOOK_URL）で渡される。
+	// 許可していないシークレットの環境変数は、拡張機能には渡らない。
+	Secrets []string `json:"secrets,omitempty"`
 }
 
 // SinkInput は notify / file の拡張機能が標準入力で受け取る JSON。

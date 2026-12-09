@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/4okimi7uki/pvvc/internal/config"
 	"github.com/4okimi7uki/pvvc/internal/extension"
 	"github.com/4okimi7uki/pvvc/internal/gh"
 	"github.com/4okimi7uki/pvvc/internal/output"
@@ -98,7 +99,7 @@ func extensionCommand(ext extension.Extension, version string) *cobra.Command {
 		DisableFlagParsing: true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runExtension(extension.Command(cmd.Context(), ext, version, args...))
+			return runExtension(extension.Command(cmd.Context(), ext, version, extensionSecrets(ext), args...))
 		},
 	}
 }
@@ -146,17 +147,19 @@ func runPathExtension(args []string) error {
 	}
 	//nolint:gosec // G204: PATH 上の拡張機能を実行するのが仕様
 	c := exec.CommandContext(context.Background(), bin, args[1:]...)
-	c.Env = append(os.Environ(), extension.Env(gh.ResolvedVersion(), "")...)
+	// マニフェストが無いのでシークレットは許可できない。シークレットの環境変数も渡さない。
+	c.Env = append(extension.BaseEnv(), extension.Env(gh.ResolvedVersion(), "")...)
 	return runExtension(c)
 }
 
 // --- pvvc extension ---
 
 var (
-	extensionForce  bool
-	extensionPin    string
-	extensionFormat string
-	extensionAll    bool
+	extensionForce        bool
+	extensionPin          string
+	extensionFormat       string
+	extensionAll          bool
+	extensionAllowSecrets bool
 )
 
 var extensionCmd = &cobra.Command{
@@ -197,7 +200,7 @@ var extensionInstallCmd = &cobra.Command{
 			if extensionPin != "" {
 				return newUsageError(fmt.Errorf("--pin cannot be used with a local directory"))
 			}
-			ext, err := extension.InstallLocal(target, builtins, extensionForce)
+			ext, err := extension.InstallLocal(target, builtins, extensionForce, approveSecrets)
 			if err != nil {
 				return newUsageError(err)
 			}
@@ -213,6 +216,7 @@ var extensionInstallCmd = &cobra.Command{
 			Pin:      extensionPin,
 			Reserved: builtins,
 			Force:    extensionForce,
+			Approve:  approveSecrets,
 		})
 		if err != nil {
 			return err
@@ -314,6 +318,7 @@ func upgradeExtension(cmd *cobra.Command, t upgradeTarget, explicit bool) error 
 		Force:      true,
 		ExpectName: t.name,
 		CurrentTag: t.source.Tag,
+		Approve:    approveSecrets,
 	})
 	if errors.Is(err, extension.ErrUpToDate) {
 		if t.broken != nil {
@@ -428,7 +433,55 @@ func printInstalled(w io.Writer, ext extension.Extension, replaced bool) {
 		_, _ = fmt.Fprintf(w, "  %s\n", ext.Description)
 	}
 	_, _ = fmt.Fprintf(w, "  %s\n", ui.Muted(path))
+	if secrets := ext.AllowedSecrets(); len(secrets) > 0 {
+		_, _ = fmt.Fprintf(w, "  Secrets: %s\n", strings.Join(secrets, ", "))
+	}
 	_, _ = fmt.Fprintf(w, "  Try it: %s\n", ui.Command(tryIt(ext)))
+}
+
+// extensionSecrets は ext に渡す許可済みのシークレット（環境変数の形）。
+// 許可したものがあるときだけ、キーチェーンなどからシークレットを読む。
+func extensionSecrets(ext extension.Extension) []string {
+	if len(ext.AllowedSecrets()) == 0 {
+		return nil
+	}
+	loadSecrets()
+	return extension.SecretEnv(ext, cfg.GetString)
+}
+
+// approveSecrets は拡張機能がシークレットを求めたときに、警告を出して利用者に許可を求める。
+// --allow-secrets なら聞かずに許可する。端末でなければ（エージェントや CI）聞けないので断る。
+func approveSecrets(m pvvcsdk.Manifest, pending []string) error {
+	return confirmSecrets(os.Stdin, os.Stderr, m, pending, extensionAllowSecrets, ui.IsTerminal(os.Stdin))
+}
+
+func confirmSecrets(in io.Reader, w io.Writer, m pvvcsdk.Manifest, pending []string, allow, interactive bool) error {
+	ui.Warnf(w, "Extension %s asks for your secrets:", ui.Bold(m.Name))
+	for _, name := range pending {
+		desc := ""
+		if k, ok := config.LookupKey(name); ok {
+			desc = k.Description
+		}
+		_, _ = fmt.Fprintf(w, "    %s  %s\n", name, ui.Muted(desc))
+	}
+	_, _ = fmt.Fprintf(w, "  %s\n", ui.Muted("It runs as you and can send them anywhere. Allow only extensions you trust."))
+
+	if allow {
+		_, _ = fmt.Fprintf(w, "  %s\n", ui.Muted("Allowed by --allow-secrets"))
+		return nil
+	}
+	if !interactive {
+		return newUsageError(fmt.Errorf("%w: %s\nReview the extension, then rerun with --allow-secrets",
+			extension.ErrSecretsNotApproved, strings.Join(pending, ", ")))
+	}
+	_, _ = fmt.Fprintf(w, "  Allow? [y/N] ")
+	var answer string
+	_, _ = fmt.Fscanln(in, &answer)
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return nil
+	}
+	return fmt.Errorf("%w: cancelled", extension.ErrSecretsNotApproved)
 }
 
 func init() {
@@ -437,5 +490,8 @@ func init() {
 	extensionInstallCmd.Flags().BoolVar(&extensionForce, "force", false, "overwrite an installed extension with the same name")
 	extensionInstallCmd.Flags().StringVar(&extensionPin, "pin", "", "install this release version (e.g. v1.2.0) instead of the latest")
 	extensionUpgradeCmd.Flags().BoolVar(&extensionAll, "all", false, "upgrade every extension installed from GitHub")
+	for _, c := range []*cobra.Command{extensionInstallCmd, extensionUpgradeCmd} {
+		c.Flags().BoolVar(&extensionAllowSecrets, "allow-secrets", false, "allow the extension to receive the secrets its manifest asks for without asking")
+	}
 	extensionListCmd.Flags().StringVar(&extensionFormat, "format", "", "output format: table, json (default: table on a terminal, json otherwise)")
 }
