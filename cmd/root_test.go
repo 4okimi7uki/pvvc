@@ -50,3 +50,31 @@ func TestUsageArgs(t *testing.T) {
 		})
 	}
 }
+
+// 知らないコマンドに -h が付いてもヘルプにせず、指定ミスにすること。
+func TestCheckUnknownWithHelp(t *testing.T) {
+	tests := []struct {
+		args    []string
+		wantErr bool
+	}{
+		{args: []string{"post", "slack", "-h"}, wantErr: true},
+		{args: []string{"config", "foo", "--help"}, wantErr: true},
+		{args: []string{"post"}},
+		{args: []string{"-h"}},
+		{args: []string{"get", "-h"}},
+		{args: []string{"config", "set", "-h"}},
+		{args: []string{"help", "get", "-h"}},
+		{args: []string{"completion", "zsh", "-h"}},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			err := checkUnknownWithHelp(tt.args)
+			if tt.wantErr != (err != nil) {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil && exitCode(err) != exitUsage {
+				t.Errorf("exitCode = %d, want %d", exitCode(err), exitUsage)
+			}
+		})
+	}
+}

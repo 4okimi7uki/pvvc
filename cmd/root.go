@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,7 +72,10 @@ func Execute() {
 
 	err := runPathExtension(os.Args[1:])
 	if errors.Is(err, errNoPathExtension) {
-		err = rootCmd.Execute()
+		err = checkUnknownWithHelp(os.Args[1:])
+		if err == nil {
+			err = rootCmd.Execute()
+		}
 	}
 	if err == nil {
 		return
@@ -131,6 +135,31 @@ func usageArgs(c *cobra.Command) {
 	for _, sub := range c.Commands() {
 		usageArgs(sub)
 	}
+}
+
+// checkUnknownWithHelp は `pvvc foo -h` のように、知らないコマンドに -h / --help が付いたときのエラー。
+// cobra は -h があると引数を確かめずにヘルプを出す（終了コード 0）ので、実行の前に確かめる。
+func checkUnknownWithHelp(args []string) error {
+	if !slices.Contains(args, "-h") && !slices.Contains(args, "--help") {
+		return nil
+	}
+	// help / completion は cobra が実行の直前に足すので、先に足してから探す。
+	rootCmd.InitDefaultHelpCmd()
+	rootCmd.InitDefaultCompletionCmd()
+	cmd, rest, err := rootCmd.Find(args)
+	if err != nil {
+		// usageArgs を通していないときは、cobra が知らないコマンドをここで返す。
+		return newUsageError(err)
+	}
+	if !cmd.HasSubCommands() {
+		return nil
+	}
+	for _, a := range rest {
+		if !strings.HasPrefix(a, "-") {
+			return unknownSubcommand(cmd, []string{a})
+		}
+	}
+	return nil
 }
 
 // unknownSubcommand はサブコマンドを持つコマンドの引数の検証。引数があれば知らないサブコマンド。
