@@ -18,7 +18,7 @@ require (
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
 	google.golang.org/api v0.317.0
-	google.golang.org/genai v1.65.0
+	google.golang.org/genai v1.80.0
 )
 
 require (
