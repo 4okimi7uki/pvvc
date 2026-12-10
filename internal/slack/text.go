@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	rep "github.com/4okimi7uki/pvvc/internal/report"
+	rep "github.com/4okimi7uki/pvvc/v2/internal/report"
 )
 
 func toLinkedRows(rows []rep.Row, baseURL string) []rep.Row {

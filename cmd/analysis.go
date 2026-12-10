@@ -7,15 +7,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/4okimi7uki/pvvc/internal/ai"
-	"github.com/4okimi7uki/pvvc/internal/ai/claude"
-	"github.com/4okimi7uki/pvvc/internal/ai/gemini"
-	"github.com/4okimi7uki/pvvc/internal/app"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/output"
-	"github.com/4okimi7uki/pvvc/internal/report"
-	"github.com/4okimi7uki/pvvc/internal/sink"
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/ai"
+	"github.com/4okimi7uki/pvvc/v2/internal/ai/claude"
+	"github.com/4okimi7uki/pvvc/v2/internal/ai/gemini"
+	"github.com/4okimi7uki/pvvc/v2/internal/app"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/output"
+	"github.com/4okimi7uki/pvvc/v2/internal/report"
+	"github.com/4okimi7uki/pvvc/v2/internal/sink"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 type analyzeFlags struct {

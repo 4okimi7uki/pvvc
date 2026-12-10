@@ -1,7 +1,7 @@
 APP_NAME := pvvc
 BUILD_DIR := dist
-ROOT_PKG := github.com/4okimi7uki/pvvc
-VER_PKG := github.com/4okimi7uki/pvvc/internal/gh
+ROOT_PKG := github.com/4okimi7uki/pvvc/v2
+VER_PKG := github.com/4okimi7uki/pvvc/v2/internal/gh
 VERSION ?= v0.0.0-dev
 
 -include Makefile.local

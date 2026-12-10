@@ -10,10 +10,10 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/4okimi7uki/pvvc/internal/extension"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/output"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/extension"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/output"
 )
 
 // 拡張機能（kind が notify / file）として入れた Sink。

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/4okimi7uki/pvvc/internal/gh"
+	"github.com/4okimi7uki/pvvc/v2/internal/gh"
 )
 
 var resolvedVersion = gh.ResolvedVersion()

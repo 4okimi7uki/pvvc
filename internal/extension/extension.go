@@ -19,9 +19,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/4okimi7uki/pvvc/internal/config"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/config"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // EnvDir はインストール先を差し替える環境変数（テストや複数環境の切り替え用）。

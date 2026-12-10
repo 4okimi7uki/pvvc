@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/report"
 )
 
 // withSinks は --sink を受け付けるテスト用コマンドを作り、--sink に specs を入れる。

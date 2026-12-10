@@ -14,13 +14,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/4okimi7uki/pvvc/internal/config"
-	"github.com/4okimi7uki/pvvc/internal/extension"
-	"github.com/4okimi7uki/pvvc/internal/gh"
-	"github.com/4okimi7uki/pvvc/internal/output"
-	"github.com/4okimi7uki/pvvc/internal/sink"
-	"github.com/4okimi7uki/pvvc/internal/ui"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/config"
+	"github.com/4okimi7uki/pvvc/v2/internal/extension"
+	"github.com/4okimi7uki/pvvc/v2/internal/gh"
+	"github.com/4okimi7uki/pvvc/v2/internal/output"
+	"github.com/4okimi7uki/pvvc/v2/internal/sink"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 // 拡張機能（pvvc-<name>）。

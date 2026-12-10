@@ -10,11 +10,11 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/4okimi7uki/pvvc/internal/ai"
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
-	"github.com/4okimi7uki/pvvc/internal/datasource/vercel"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/ai"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/ga4"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/vercel"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 // RunMain は期間ぶんの Dataset を取得する。

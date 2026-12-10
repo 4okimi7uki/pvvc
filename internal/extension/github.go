@@ -17,8 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/4okimi7uki/pvvc/internal/httpclient"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/httpclient"
 )
 
 // GitHub の Releases からのインストール。

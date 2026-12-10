@@ -3,7 +3,7 @@ package ai
 import (
 	"context"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // Result は AI 分析の結果。

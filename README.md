@@ -80,6 +80,12 @@ gh release download --repo 4okimi7uki/pvvc --pattern "pvvc_mac_arm64" -O /usr/lo
 chmod +x /usr/local/bin/pvvc
 ```
 
+Go がある場合は `go install` でも入れられます（v2 からモジュールパスが `/v2` 付きになりました）。
+
+```bash
+go install github.com/4okimi7uki/pvvc/v2@latest
+```
+
 ---
 
 ## Configuration

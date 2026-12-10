@@ -10,8 +10,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 type Format string

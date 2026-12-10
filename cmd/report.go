@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/4okimi7uki/pvvc/internal/app"
-	"github.com/4okimi7uki/pvvc/internal/report"
-	"github.com/4okimi7uki/pvvc/internal/sink"
+	"github.com/4okimi7uki/pvvc/v2/internal/app"
+	"github.com/4okimi7uki/pvvc/v2/internal/report"
+	"github.com/4okimi7uki/pvvc/v2/internal/sink"
 )
 
 var reportCmd = &cobra.Command{

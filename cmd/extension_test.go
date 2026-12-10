@@ -14,9 +14,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/zalando/go-keyring"
 
-	"github.com/4okimi7uki/pvvc/internal/extension"
-	"github.com/4okimi7uki/pvvc/internal/sink"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/extension"
+	"github.com/4okimi7uki/pvvc/v2/internal/sink"
 )
 
 // PATH 上の pvvc-<name> が `pvvc <name>` で実行され、引数と PVVC_BIN が渡ること。

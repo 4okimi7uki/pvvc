@@ -1,4 +1,4 @@
-module github.com/4okimi7uki/pvvc
+module github.com/4okimi7uki/pvvc/v2
 
 go 1.26.0
 
@@ -96,7 +96,3 @@ require (
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
-
-// pkg/pvvcsdk は拡張機能向けの別モジュール（タグは pkg/pvvcsdk/vX.Y.Z）。
-// このリポジトリでは手元のものを使う。
-replace github.com/4okimi7uki/pvvc/pkg/pvvcsdk => ./pkg/pvvcsdk

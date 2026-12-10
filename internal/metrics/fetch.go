@@ -11,11 +11,11 @@ import (
 	"golang.org/x/sync/errgroup"
 	analyticsdata "google.golang.org/api/analyticsdata/v1beta"
 
-	"github.com/4okimi7uki/pvvc/internal/config"
-	"github.com/4okimi7uki/pvvc/internal/datasource/fx"
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
-	"github.com/4okimi7uki/pvvc/internal/datasource/vercel"
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/config"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/fx"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/ga4"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/vercel"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 // Request は Fetch に渡す取得条件。

@@ -5,9 +5,9 @@ import (
 	"math"
 	"time"
 
-	"github.com/4okimi7uki/pvvc/internal/chart"
-	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/chart"
+	"github.com/4okimi7uki/pvvc/v2/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // maxXLabels は X 軸に並べる日付ラベルの最大数。

@@ -9,7 +9,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/httpclient"
+	"github.com/4okimi7uki/pvvc/v2/internal/httpclient"
 )
 
 func FetchUSDToJPY(ctx context.Context, start time.Time, end time.Time) (map[string]decimal.Decimal, error) {

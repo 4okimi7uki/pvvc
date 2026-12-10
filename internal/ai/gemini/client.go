@@ -9,10 +9,10 @@ import (
 	"google.golang.org/api/googleapi"
 	"google.golang.org/genai"
 
-	"github.com/4okimi7uki/pvvc/internal/ai"
-	"github.com/4okimi7uki/pvvc/internal/httpclient"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/retry"
+	"github.com/4okimi7uki/pvvc/v2/internal/ai"
+	"github.com/4okimi7uki/pvvc/v2/internal/httpclient"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/retry"
 )
 
 type Client struct {

@@ -12,7 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 	"github.com/spf13/viper"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // sampleDataset は n 日分のダミーデータ。API は叩かない。
