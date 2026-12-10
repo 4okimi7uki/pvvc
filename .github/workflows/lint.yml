@@ -27,11 +27,11 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.12.2
+          version: v2.16.0
 
       # pkg/pvvcsdk は別モジュールなので、上の ./... には入らない。
       - name: Run golangci-lint (pkg/pvvcsdk)
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.12.2
+          version: v2.16.0
           working-directory: pkg/pvvcsdk
