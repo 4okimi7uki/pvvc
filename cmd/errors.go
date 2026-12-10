@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 // 終了コード。エージェントやスクリプトが失敗の種類を見分けられるよう固定する。

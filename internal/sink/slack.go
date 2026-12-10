@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/4okimi7uki/pvvc/internal/report"
-	"github.com/4okimi7uki/pvvc/internal/slack"
+	"github.com/4okimi7uki/pvvc/v2/internal/report"
+	"github.com/4okimi7uki/pvvc/v2/internal/slack"
 )
 
 // --sink slack。Incoming Webhook にサマリー・内訳・上位ページ（と AI 分析）を送る。

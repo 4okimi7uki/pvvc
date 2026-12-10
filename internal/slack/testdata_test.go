@@ -1,8 +1,8 @@
 package slack
 
 import (
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
-	rep "github.com/4okimi7uki/pvvc/internal/report"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/ga4"
+	rep "github.com/4okimi7uki/pvvc/v2/internal/report"
 )
 
 // sampleTopPages は ga4.PagePathRank のサンプル。

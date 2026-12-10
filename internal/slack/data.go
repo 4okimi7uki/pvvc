@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	rep "github.com/4okimi7uki/pvvc/internal/report"
+	rep "github.com/4okimi7uki/pvvc/v2/internal/report"
 )
 
 // slackTextMaxLength は 1 つのセクションの文字数の上限（Slack の制限）。超えるものは splitText で分ける。

@@ -7,9 +7,9 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
-	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/ga4"
+	"github.com/4okimi7uki/pvvc/v2/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 func Metrics(reports []metrics.Day) (decimal.Decimal, decimal.Decimal, [][]string) {

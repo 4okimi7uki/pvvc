@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/sink"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/sink"
 )
 
 // 取得したデータの出力先の振り分け。get / analyze の両コマンドが共通で使う。

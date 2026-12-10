@@ -3,7 +3,7 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/4okimi7uki/pvvc/internal/app"
+	"github.com/4okimi7uki/pvvc/v2/internal/app"
 )
 
 var initCmd = &cobra.Command{

@@ -23,3 +23,7 @@ web/
 # example extension builds
 /examples/extensions/*/pvvc-*
 !/examples/extensions/*/pvvc-extension.json
+
+# ローカルで SDK と本体を同時に開発するときの workspace（docs/contributing.md）
+go.work
+go.work.sum

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	rep "github.com/4okimi7uki/pvvc/internal/report"
+	rep "github.com/4okimi7uki/pvvc/v2/internal/report"
 )
 
 func TestToLinkedRowst(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 const barWidth = 100

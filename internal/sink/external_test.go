@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/4okimi7uki/pvvc/internal/extension"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/extension"
 )
 
 // scriptExtension はシェルスクリプトを中身にした拡張機能を作る。

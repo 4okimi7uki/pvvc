@@ -97,7 +97,15 @@ git push origin v1.2.0
 ### 拡張機能の SDK（`pkg/pvvcsdk`）
 
 `pkg/pvvcsdk` は拡張機能向けの別の Go モジュール（`github.com/4okimi7uki/pvvc/pkg/pvvcsdk`）で、本体とは別にバージョンを付けます。
-本体の `go.mod` は `replace` で手元の `pkg/pvvcsdk` を使うので、ふだんの開発で意識する必要はありません。
+本体の `go.mod` は、タグを打った SDK を普通の依存として `require` しています。
+
+> 本体の `go.mod` に `replace` を書かないでください。`go install github.com/4okimi7uki/pvvc/v2@...` は `replace` があるモジュールをインストールできません。
+
+SDK と本体を同時に変えるときは、手元だけで `go.work` を使います（`.gitignore` 済み）。
+
+```bash
+go work init . ./pkg/pvvcsdk
+```
 
 SDK を変えたときは、本体のリリースとは別に `pkg/pvvcsdk/` 付きのタグを打ちます。拡張機能はこのタグで SDK を取り込みます。
 
@@ -106,6 +114,11 @@ git tag pkg/pvvcsdk/v1.1.0
 git push origin pkg/pvvcsdk/v1.1.0
 ```
 
-- 本体の `go.mod` の `require github.com/4okimi7uki/pvvc/pkg/pvvcsdk` も、同じバージョンに上げます（`go install` などで本体を外から取り込むときは `replace` が効かないため）
+- SDK のタグを打ってから、本体で `go get github.com/4okimi7uki/pvvc/pkg/pvvcsdk@v1.1.0` を実行して `go.mod` を上げます
 - 拡張機能とのやり取りの形（`Protocol`）を変えるときは、`Protocol` の値と SDK のメジャーバージョンを上げます
 - Release ワークフローは `v*` のタグでしか動かないので、SDK のタグではバイナリのリリースは作られません
+
+### メジャーバージョンとモジュールパス
+
+本体のモジュールパスは `github.com/4okimi7uki/pvvc/v2` です。Go の決まりで、v2 以上のタグはモジュールパスの末尾にメジャーバージョンが必要です。
+v3 を出すときは、モジュールパスと import をすべて `/v3` に書き換えてからタグを打ちます。

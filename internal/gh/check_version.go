@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 var BuildVersion = "v0.0.0-dev"

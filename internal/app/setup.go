@@ -11,8 +11,8 @@ import (
 
 	"github.com/charmbracelet/huh"
 
-	"github.com/4okimi7uki/pvvc/internal/config"
-	"github.com/4okimi7uki/pvvc/internal/ui"
+	"github.com/4okimi7uki/pvvc/v2/internal/config"
+	"github.com/4okimi7uki/pvvc/v2/internal/ui"
 )
 
 // setupValues は pvvc init のフォームの入力値。

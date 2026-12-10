@@ -5,8 +5,8 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
-	"github.com/4okimi7uki/pvvc/internal/datasource/vercel"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/ga4"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/vercel"
 )
 
 // Day は 1 日ぶんのレコード。

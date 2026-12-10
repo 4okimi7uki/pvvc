@@ -7,7 +7,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // fixedNow は生成時刻の固定値。time.Now() を使うとテストが日替わりで壊れる。

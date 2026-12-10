@@ -11,11 +11,11 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/4okimi7uki/pvvc/internal/datasource/ga4"
-	"github.com/4okimi7uki/pvvc/internal/httpclient"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
-	rep "github.com/4okimi7uki/pvvc/internal/report"
-	"github.com/4okimi7uki/pvvc/internal/retry"
+	"github.com/4okimi7uki/pvvc/v2/internal/datasource/ga4"
+	"github.com/4okimi7uki/pvvc/v2/internal/httpclient"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
+	rep "github.com/4okimi7uki/pvvc/v2/internal/report"
+	"github.com/4okimi7uki/pvvc/v2/internal/retry"
 )
 
 type Client struct {

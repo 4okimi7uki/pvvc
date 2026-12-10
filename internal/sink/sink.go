@@ -13,7 +13,7 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // Analysis は AI 分析の結果。analyze コマンドのときだけ入る。

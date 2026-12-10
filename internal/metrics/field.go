@@ -7,7 +7,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/v2/internal/decimalfmt"
 )
 
 // Source は field の値を埋めるために叩く外部 API の単位。

@@ -14,9 +14,9 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/4okimi7uki/pvvc/internal/decimalfmt"
-	"github.com/4okimi7uki/pvvc/internal/httpclient"
-	"github.com/4okimi7uki/pvvc/internal/metrics"
+	"github.com/4okimi7uki/pvvc/v2/internal/decimalfmt"
+	"github.com/4okimi7uki/pvvc/v2/internal/httpclient"
+	"github.com/4okimi7uki/pvvc/v2/internal/metrics"
 )
 
 // vercelBillingCutoffUTCHour はVercelの課金データが確定するUTC時刻です。

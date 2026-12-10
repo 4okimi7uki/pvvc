@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/4okimi7uki/pvvc/internal/config"
 	"github.com/4okimi7uki/pvvc/pkg/pvvcsdk"
+	"github.com/4okimi7uki/pvvc/v2/internal/config"
 )
 
 // シークレットを拡張機能に渡す仕組み。

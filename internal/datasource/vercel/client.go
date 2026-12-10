@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/4okimi7uki/pvvc/internal/httpclient"
+	"github.com/4okimi7uki/pvvc/v2/internal/httpclient"
 )
 
 const baseURL = "https://api.vercel.com"
